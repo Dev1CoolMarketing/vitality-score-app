@@ -1,0 +1,99 @@
+{
+  "expo": {
+    "name": "Vitality Score",
+    "slug": "vitality-score-app",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/vitality-logo.png",
+    "scheme": "vitalityscore",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.coolinc.vitalityscore",
+      "associatedDomains": [
+        "applinks:vitalityscore.org"
+      ],
+      "buildNumber": "2",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSLocationWhenInUseUsageDescription": "We use your location to show nearby clinics, products, and map results tailored to you.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "We use your location to show nearby clinics, products, and map results tailored to you."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/vitality-logo.png",
+        "backgroundColor": "#ffffff"
+      },
+      "edgeToEdgeEnabled": true,
+      "package": "com.coolinc.vitalityscore",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ],
+          "data": [
+            {
+              "scheme": "https",
+              "host": "vitalityscore.org",
+              "pathPrefix": "/verify"
+            },
+            {
+              "scheme": "https",
+              "host": "vitalityscore.org",
+              "pathPrefix": "/reset"
+            },
+            {
+              "scheme": "https",
+              "host": "vitalityscore.org",
+              "pathPrefix": "/get-app"
+            }
+          ]
+        }
+      ],
+      "versionCode": 1
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static",
+      "favicon": "./assets/images/vitality-logo.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-notifications",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/vitality-logo.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff"
+        }
+      ],
+      [
+        "@rnmapbox/maps",
+        {}
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId":"c3529c15-09c0-4c0a-842d-16f37e23b359"
+
+
+      }
+    },
+    "owner": "dev1coolmarketing",
+    "runtimeVersion": "1.0.0-r1",
+    "updates": {
+      "url": "https://u.expo.dev/ba0f061e-2d39-4725-a5b1-edc5cfc97b02"
+    }
+  }
+}

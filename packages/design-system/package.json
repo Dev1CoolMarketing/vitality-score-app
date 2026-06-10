@@ -1,0 +1,15 @@
+{
+  "name": "@tshots/design-system",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tailwind-preset": "./src/tailwind-preset.ts"
+  },
+  "dependencies": {
+    "tailwindcss": "^3.4.19"
+  }
+}

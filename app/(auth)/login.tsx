@@ -1,0 +1,354 @@
+import { useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { Link, Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useAuth } from '@/hooks/useAuth';
+import { resolveReturnTo } from '@/lib/returnTo';
+import { CustomerProfileRequiredError } from '@/providers/AuthProvider';
+
+export default function LoginScreen() {
+  const router = useRouter();
+  const { status, user, login } = useAuth();
+  const params = useLocalSearchParams<{ returnTo?: string }>();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const trimmedEmail = email.trim().toLowerCase();
+  const resendHref = {
+    pathname: '/(auth)/resend-verification' as const,
+    params: trimmedEmail ? { email: trimmedEmail } : undefined,
+  };
+
+  const safeReturnTo = useMemo(() => resolveReturnTo(params.returnTo), [params.returnTo]);
+  const onboardingHref = useMemo(
+    () => ({
+      pathname: '/(auth)/onboarding' as const,
+      params: { returnTo: safeReturnTo },
+    }),
+    [safeReturnTo],
+  );
+
+  if (status === 'authenticated' && user?.role !== 'vendor' && !user?.customerProfile) {
+    return <Redirect href={onboardingHref} />;
+  }
+
+  if (status === 'authenticated') {
+    return <Redirect href={safeReturnTo as any} />;
+  }
+
+  const disabled = loading;
+
+  const handleSubmit = async () => {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail) {
+      setError('Email is required.');
+      return;
+    }
+    if (!password) {
+      setError('Password is required.');
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+    try {
+      await login({ email: normalizedEmail, password });
+      router.replace(safeReturnTo as any);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to sign in right now.';
+      const isProfileError =
+        err instanceof CustomerProfileRequiredError ||
+        (err instanceof Error && err.message?.toLowerCase().includes('customer profile required'));
+      if (isProfileError) {
+        router.replace(onboardingHref as any);
+        return;
+      } else {
+        setError(message);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const title = status === 'loading' ? 'Checking session…' : 'Welcome Back';
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.page}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={0}
+    >
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+      >
+        <View style={styles.closeRow}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/(tabs)')}
+            hitSlop={12}
+            style={styles.closeButton}
+          >
+            <Text style={styles.closeLink}>×</Text>
+          </Pressable>
+        </View>
+        <View style={styles.cardShell}>
+          <View style={styles.headingBlock}>
+            <Text style={styles.kicker}>Vitality Score</Text>
+            <Text style={styles.title}>{title}</Text>
+            <Text style={styles.subtitle}>
+              {status === 'loading' ? 'Checking your session…' : 'Enter your credentials to continue.'}
+            </Text>
+          </View>
+
+          <View style={styles.card}>
+            <View style={styles.fieldBlock}>
+              <Text style={styles.label}>Email</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="email@address.com"
+                placeholderTextColor="#5F695C"
+                autoCapitalize="none"
+                keyboardType="email-address"
+                value={email}
+                onChangeText={setEmail}
+                textContentType="emailAddress"
+              />
+            </View>
+
+            <View style={styles.fieldBlock}>
+              <Text style={styles.label}>Password</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="••••••••"
+                placeholderTextColor="#5F695C"
+                autoCapitalize="none"
+                secureTextEntry
+                value={password}
+                onChangeText={setPassword}
+                textContentType="password"
+              />
+              <View style={styles.helperStack}>
+                <Link href="/(auth)/forgot">
+                  <Text style={styles.helperLink}>Forgot password?</Text>
+                </Link>
+                <Link href={resendHref}>
+                  <Text style={styles.helperLink}>Need a new verification email?</Text>
+                </Link>
+              </View>
+            </View>
+
+            {error ? <Text style={styles.errorText}>{error}</Text> : null}
+
+            <Pressable
+              disabled={disabled}
+              onPress={handleSubmit}
+              accessibilityRole="button"
+              accessibilityState={{ disabled }}
+              focusable={!disabled}
+              style={[styles.primaryButton, disabled && styles.primaryButtonDisabled]}
+            >
+              {loading ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={styles.primaryButtonLabel}>Sign in</Text>
+              )}
+            </Pressable>
+          </View>
+
+          <View style={styles.footerRow}>
+            <Text style={styles.footerText}>Need an account?</Text>
+            <Link href="/(auth)/register">
+              <Text style={styles.footerLink}>Request access</Text>
+            </Link>
+          </View>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: {
+    flex: 1,
+    backgroundColor: '#F2EEE3',
+    paddingHorizontal: 24,
+    paddingVertical: 32,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    justifyContent: 'flex-start',
+    alignItems: 'center',
+    paddingTop: 12,
+    paddingBottom: 32,
+  },
+  closeRow: {
+    width: '100%',
+    maxWidth: 420,
+    alignSelf: 'center',
+    alignItems: 'flex-end',
+    marginBottom: 8,
+  },
+  closeButton: {
+    padding: 10,
+  },
+  closeLink: {
+    color: '#3C6B3C',
+    fontWeight: '700',
+    fontSize: 28,
+    lineHeight: 28,
+  },
+  cardShell: {
+    width: '100%',
+    maxWidth: 420,
+    gap: 20,
+  },
+  headingBlock: {
+    alignItems: 'center',
+    gap: 6,
+  },
+  kicker: {
+    fontSize: 16,
+    letterSpacing: 3,
+    textTransform: 'uppercase',
+    fontWeight: '700',
+    color: '#5F695C',
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#3C6B3C',
+    textAlign: 'center',
+  },
+  subtitle: {
+    fontSize: 16,
+    color: '#5F695C',
+    textAlign: 'center',
+  },
+  card: {
+    gap: 14,
+    backgroundColor: '#fff',
+    borderRadius: 24,
+    padding: 20,
+    shadowColor: '#0F140E',
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.05)',
+  },
+  fieldBlock: {
+    gap: 6,
+  },
+  label: {
+    fontSize: 16,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+    textTransform: 'uppercase',
+    color: '#5F695C',
+  },
+  input: {
+    width: '100%',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#C9C2B1',
+    backgroundColor: '#fff',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    fontSize: 16,
+    color: '#0F140E',
+  },
+  helperStack: {
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  helperLink: {
+    fontSize: 16,
+    color: '#3C6B3C',
+    fontWeight: '700',
+    lineHeight: 22,
+  },
+  errorText: {
+    fontSize: 16,
+    color: '#8A3220',
+  },
+  noticeCard: {
+    gap: 10,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(60,107,60,0.18)',
+    backgroundColor: 'rgba(60,107,60,0.06)',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  noticeCardText: {
+    fontSize: 15,
+    color: '#5F695C',
+  },
+  noticeCardEmail: {
+    fontWeight: '700',
+    color: '#3C6B3C',
+  },
+  successText: {
+    fontSize: 16,
+    color: '#447744',
+  },
+  secondaryButton: {
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#9DB87C',
+    backgroundColor: '#FFFFFF',
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  secondaryButtonDisabled: {
+    opacity: 0.7,
+  },
+  secondaryButtonLabel: {
+    color: '#3C6B3C',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  primaryButton: {
+    borderRadius: 16,
+    backgroundColor: '#3C6B3C',
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  primaryButtonDisabled: {
+    opacity: 0.5,
+  },
+  primaryButtonLabel: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 16,
+  },
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  footerText: {
+    fontSize: 16,
+    color: '#5F695C',
+  },
+  footerLink: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#3C6B3C',
+  },
+});

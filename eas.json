@@ -1,0 +1,73 @@
+{
+  "cli": {
+    "version": ">= 16.13.3",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "environment": "development",
+      "channel": "development",
+      "developmentClient": true,
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://rayhawk-backend-staging.up.railway.app/v1",
+        "EXPO_PUBLIC_CMS_URL": "https://rayhawk-blogs.vercel.app/api",
+        "EXPO_PUBLIC_CMS_SITE_SLUG": "vitality-score",
+        "EXPO_PUBLIC_PROVIDER_PORTAL_URL": "https://vendor.t-shots.com",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://utxzvtklzakanvrgdhmh.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_cWzo8qGaidRENoTdwA-9sA_G_f04V2R",
+        "EXPO_PUBLIC_REDIRECT_URL": "vitalityscore://verify",
+        "EXPO_PUBLIC_RESET_REDIRECT_URL": "vitalityscore://reset",
+        "EXPO_PUBLIC_TSHOTS_WEB_URL": "https://vitalityscore.org"
+      }
+    },
+    "ios-simulator": {
+      "extends": "development",
+      "ios": {
+        "simulator": true
+      }
+    },
+    "preview": {
+      "environment": "preview",
+      "channel": "preview",
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://rayhawk-backend-staging.up.railway.app/v1",
+        "EXPO_PUBLIC_CMS_URL": "https://rayhawk-blogs.vercel.app/api",
+        "EXPO_PUBLIC_CMS_SITE_SLUG": "vitality-score",
+        "EXPO_PUBLIC_PROVIDER_PORTAL_URL": "https://vendor.t-shots.com",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://utxzvtklzakanvrgdhmh.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_cWzo8qGaidRENoTdwA-9sA_G_f04V2R",
+        "EXPO_PUBLIC_REDIRECT_URL": "vitalityscore://verify",
+        "EXPO_PUBLIC_RESET_REDIRECT_URL": "vitalityscore://reset",
+        "EXPO_PUBLIC_TSHOTS_WEB_URL": "https://vitalityscore.org"
+      }
+    },
+    "production": {
+      "environment": "production",
+      "channel": "production",
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://rayhawk-backend-production.up.railway.app/v1",
+        "EXPO_PUBLIC_CMS_URL": "https://rayhawk-blogs.vercel.app/api",
+        "EXPO_PUBLIC_CMS_SITE_SLUG": "vitality-score",
+        "EXPO_PUBLIC_PROVIDER_PORTAL_URL": "https://vendor.t-shots.com",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://utxzvtklzakanvrgdhmh.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_cWzo8qGaidRENoTdwA-9sA_G_f04V2R",
+        "EXPO_PUBLIC_REDIRECT_URL": "https://vitalityscore.org/verify",
+        "EXPO_PUBLIC_RESET_REDIRECT_URL": "https://vitalityscore.org/reset",
+        "EXPO_PUBLIC_TSHOTS_WEB_URL": "https://vitalityscore.org"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "ascAppId": "6774288154",
+        "ascApiKeyPath": "/Users/developer1/.keys/AuthKey_MBQ84U3QSW.p8",
+        "ascApiKeyId": "MBQ84U3QSW",
+        "ascApiKeyIssuerId": "f44760f9-2319-43cd-9058-42ea9b819c6d"
+      }
+    }
+  }
+}

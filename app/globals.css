@@ -1,0 +1,9 @@
+@config "../tailwind.config.js";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Ensure web background is white to match mobile */
+html, body, #root, #__next, #app-root {
+  background-color: #ffffff !important;
+}

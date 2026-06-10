@@ -1,0 +1,15 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appID": "5J3KSTJPB8.com.coolinc.tshots",
+        "paths": [
+          "/verify*",
+          "/reset*",
+          "/get-app*"
+        ]
+      }
+    ]
+  }
+}
