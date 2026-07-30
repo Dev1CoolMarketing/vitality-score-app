@@ -4,6 +4,7 @@ import {
   vitalityMetricCopy,
   type SupplementalSection,
 } from '@/components/vitality/copy';
+import { TRADEMARK_NAME } from '@/lib/branding';
 
 export type CategoryIcon = 'heart' | 'zap' | 'brain' | 'moon';
 
@@ -66,7 +67,7 @@ export const vitalityMetricDescriptors: Record<EnergyScoreKey, MetricDescriptor>
 export const vitalityCategories: VitalityCategory[] = [
   {
     id: 'sexual-health',
-    label: 'Sexual Vitality Score™',
+    label: `Sexual ${TRADEMARK_NAME}™`,
     icon: 'heart',
     accentColor: '#2E5530',
     accentTint: '#E7EED7',
@@ -85,7 +86,7 @@ export const vitalityCategories: VitalityCategory[] = [
   },
   {
     id: 'mental-vitality',
-    label: 'Mental Vitality Score™',
+    label: `Mental ${TRADEMARK_NAME}™`,
     icon: 'brain',
     accentColor: '#447744',
     accentTint: '#EEF3E6',
@@ -103,7 +104,7 @@ export const vitalityCategories: VitalityCategory[] = [
   },
   {
     id: 'physical-vitality',
-    label: 'Physical Vitality Score™',
+    label: `Physical ${TRADEMARK_NAME}™`,
     icon: 'zap',
     accentColor: '#9DB87C',
     accentTint: '#F7F3EA',

@@ -19,6 +19,7 @@ import {
   getSupabaseUserFacingErrorMessage,
 } from '@/lib/supabase';
 import { recordStartupTrace } from '@/lib/startupTrace';
+import { TRADEMARK_NAME } from '@/lib/branding';
 
 function resolveResetErrorMessage(error: unknown): string {
   if (typeof error === 'object' && error && 'message' in error) {
@@ -166,7 +167,7 @@ export default function ResetPasswordScreen() {
       >
         <View style={styles.cardShell}>
           <View style={styles.headingBlock}>
-            <Text style={styles.kicker}>Vitality Score</Text>
+            <Text style={styles.kicker}>{TRADEMARK_NAME}</Text>
             <Text style={styles.title}>Reset password</Text>
             <Text style={styles.subtitle}>Use the link from your email to set a new password.</Text>
           </View>

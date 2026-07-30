@@ -4,6 +4,8 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native
 import { Footer } from '@/components/Footer';
 import { layoutStyles } from '@/styles/layout';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+import { useAppTheme } from '@/hooks/useAppTheme';
+import type { AppPalette } from '@/lib/theme/appTheme';
 
 export type LegalSection = {
   title: string;
@@ -19,6 +21,8 @@ type LegalPageProps = {
 };
 
 export function LegalPage({ title, lastUpdated, intro, sections }: LegalPageProps) {
+  const { palette } = useAppTheme();
+  const styles = React.useMemo(() => createStyles(palette), [palette]);
   const { refreshing, onRefresh } = usePullToRefresh();
 
   return (
@@ -60,10 +64,10 @@ export function LegalPage({ title, lastUpdated, intro, sections }: LegalPageProp
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (palette: AppPalette) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F2EEE3',
+    backgroundColor: palette.background,
   },
   content: {
     padding: 20,
@@ -76,37 +80,37 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 26,
     fontWeight: '700',
-    color: '#0F140E',
+    color: palette.text,
   },
   updated: {
     fontSize: 16,
-    color: '#5F695C',
+    color: palette.textMuted,
   },
   intro: {
     fontSize: 16,
-    color: '#5F695C',
+    color: palette.textMuted,
     lineHeight: 20,
   },
   sectionGroup: {
     gap: 14,
   },
   sectionCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: palette.backgroundElevated,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#D7D1C2',
+    borderColor: palette.border,
     padding: 16,
   },
   sectionTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0F140E',
+    color: palette.text,
     marginBottom: 8,
   },
   paragraph: {
     fontSize: 16,
     lineHeight: 20,
-    color: '#5F695C',
+    color: palette.textMuted,
   },
   paragraphSpacing: {
     marginTop: 8,
@@ -121,13 +125,13 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#3C6B3C',
+    backgroundColor: palette.accent,
     marginTop: 7,
   },
   bulletText: {
     flex: 1,
     fontSize: 16,
     lineHeight: 20,
-    color: '#5F695C',
+    color: palette.textMuted,
   },
 });

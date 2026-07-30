@@ -1,4 +1,5 @@
 import type { HormoneLog } from '@/lib/api/hormoneLogs';
+import { VITALITY_WORD, VITALITY_WORD_LC } from '@/lib/branding';
 
 export type EnergyScoreKey =
   | 'erectionStrength'
@@ -28,6 +29,8 @@ export type VitalityCategoryScoreSummary = {
   max: number;
   ratedCount: number;
   shortLabel: string;
+  /** [light, dark] — use instead of `color` when the hue renders as text. */
+  textColor: readonly [string, string];
   tint: string;
   value: number | null;
 };
@@ -48,19 +51,27 @@ export const vitalityMetricOrder: EnergyScoreKey[] = [
 export const vitalityTrendCategoryConfig: Record<
   VitalityTrendCategoryKey,
   {
+    /** Fill hue — rings, bars, swatches. Matches the T-shots domain palette. */
     color: string;
     label: string;
     max: number;
     metricOrder: EnergyScoreKey[];
     shortLabel: string;
+    /**
+     * [light, dark] tone for rendering the hue as TEXT. `color` is tuned as a
+     * fill and drops as low as 2.01:1 on a light card, so anything setting this
+     * hue on a Text must use these instead.
+     */
+    textColor: readonly [string, string];
     tint: string;
   }
 > = {
   sexualVitalityScore: {
-    label: 'Sexual Score',
+    label: `Sexual ${VITALITY_WORD}`,
     shortLabel: 'Sexual',
-    color: '#2E5530',
-    tint: '#E7EED7',
+    color: '#EE4444',
+    textColor: ['#B3261E', '#EE4444'],
+    tint: '#F2E6E6',
     max: 40,
     metricOrder: [
       'erectionStrength',
@@ -70,25 +81,27 @@ export const vitalityTrendCategoryConfig: Record<
     ],
   },
   mentalVitalityScore: {
-    label: 'Mental Score',
+    label: `Mental ${VITALITY_WORD}`,
     shortLabel: 'Mental',
-    color: '#447744',
-    tint: '#EEF3E6',
+    color: '#EEAA44',
+    textColor: ['#8A5A00', '#EEAA44'],
+    tint: '#FAEDD7',
     max: 30,
     metricOrder: ['energyLevels', 'concentrationSharpness', 'moodStability'],
   },
   physicalVitalityScore: {
-    label: 'Physical Score',
+    label: `Physical ${VITALITY_WORD}`,
     shortLabel: 'Physical',
-    color: '#9DB87C',
-    tint: '#F7F3EA',
+    color: '#44AAEE',
+    textColor: ['#00629E', '#44AAEE'],
+    tint: '#E0F1FC',
     max: 30,
     metricOrder: ['strengthEndurance', 'bodyComposition', 'sleepQuality'],
   },
 };
 
 export const instructionsBullets = [
-  '0 = Depleted Masculine Vitality (worst state)',
+  `0 = Depleted Masculine ${VITALITY_WORD} (worst state)`,
   '10 = Like in your sexual prime (peak state)',
 ];
 
@@ -106,14 +119,14 @@ export const buildEmptyEnergyScores = (): EnergyScores => ({
 });
 
 export const energyLabelMap: Record<EnergyScoreKey, string> = {
-  erectionStrength: 'Erection\nStrength\nScore',
-  morningErections: 'Morning\nErections\nScore',
-  libido: 'Libido /\nSex Drive\nScore',
-  sexualThoughts: 'Sexual\nThoughts',
-  energyLevels: 'Mental Energy\nand Motivation\nScore',
-  moodStability: 'Mood\nScore',
+  erectionStrength: 'Erection\nStrength',
+  morningErections: 'Morning\nErections',
+  libido: 'Libido /\nSex Drive',
+  sexualThoughts: 'Spontaneous\nSexual Thoughts',
+  energyLevels: 'Mental Energy\nand Motivation',
+  moodStability: 'Mood',
   strengthEndurance: 'Strength\nand Endurance',
-  concentrationSharpness: 'Concentration\nand Mental\nSharpness\nScore',
+  concentrationSharpness: 'Concentration\nand Mental\nSharpness',
   bodyComposition: 'Body\nComposition',
   sleepQuality: 'Sleep\nQuality',
 };
@@ -174,6 +187,7 @@ export const summarizeVitalityCategoryScores = (
       label: config.label,
       shortLabel: config.shortLabel,
       color: config.color,
+      textColor: config.textColor,
       tint: config.tint,
       max: config.max,
       value: numericValues.length
@@ -185,39 +199,46 @@ export const summarizeVitalityCategoryScores = (
     };
   });
 
+// `color` is the fill (swatches, borders, ring accents) and matches T-shots.
+// `textColor` is [light, dark] for rendering a band hue as text — the raw fills
+// drop to 1.53:1 (the yellow) on a light card.
 export const vitalityBands = [
   {
     min: 80,
     max: 100,
     rangeLabel: '80 - 100',
-    label: 'Strong vitality',
-    color: '#447744',
-    tint: '#E7EED7',
+    label: `Strong ${VITALITY_WORD_LC}`,
+    color: '#16a34a',
+    textColor: ['#12703A', '#4ADE80'],
+    tint: '#dcfce7',
   },
   {
     min: 60,
     max: 79,
     rangeLabel: '60 - 79',
-    label: 'Mildly depleted vitality',
-    color: '#9DB87C',
-    tint: '#EEF3E6',
+    label: `Mildly depleted ${VITALITY_WORD_LC}`,
+    color: '#facc15',
+    textColor: ['#7A5C1E', '#facc15'],
+    tint: '#fef9c3',
   },
   {
     min: 40,
     max: 59,
     rangeLabel: '40 - 59',
-    label: 'Moderately depleted vitality — consider medical evaluation',
-    color: '#B7791F',
-    tint: '#F3E7D2',
+    label: `Moderately depleted ${VITALITY_WORD_LC} — consider medical evaluation`,
+    color: '#f97316',
+    textColor: ['#9C4221', '#f97316'],
+    tint: '#ffedd5',
   },
   {
     min: 0,
     max: 39,
     rangeLabel: 'Below 40',
     label:
-      'Severely depleted vitality generally associated with noticeable negative impact to quality of life, overall sense of wellbeing, and sexual health.',
-    color: '#8A3220',
-    tint: '#F4E7E1',
+      `Severely depleted ${VITALITY_WORD_LC} generally associated with noticeable negative impact to quality of life, overall sense of wellbeing, and sexual health.`,
+    color: '#ef4444',
+    textColor: ['#B3261E', '#ef4444'],
+    tint: '#fee2e2',
   },
 ] as const;
 

@@ -6,6 +6,12 @@ import { useAuth } from '@/hooks/useAuth';
 import { TERMS_AND_SERVICES_VERSION } from '@/lib/termsAndServicesContent';
 
 jest.mock('@/hooks/useAuth');
+jest.mock('expo-linear-gradient', () => {
+  const { View } = jest.requireActual('react-native');
+  return {
+    LinearGradient: ({ children, ...props }: any) => <View {...props}>{children}</View>,
+  };
+});
 jest.mock('@/lib/supabase', () => ({
   supabase: {
     auth: {
@@ -224,6 +230,14 @@ describe('Auth screens', () => {
     expect(await findByTestId('onboarding-vitality-modal')).toBeTruthy();
     expect(await findByText('Your Vitality Score™')).toBeTruthy();
     expect(await findByText('84/100')).toBeTruthy();
+    expect(await findByText('Category review')).toBeTruthy();
+    expect(await findByText('Sexual Vitality')).toBeTruthy();
+    expect(await findByText('Mental Vitality')).toBeTruthy();
+    expect(await findByText('Physical Vitality')).toBeTruthy();
+    expect(await findByTestId('onboarding-vitality-category-sexualVitalityScore-icon')).toBeTruthy();
+    expect((await findByTestId('onboarding-vitality-category-sexualVitalityScore-progress')).props.accessibilityValue.now).toBe(34);
+    expect((await findByTestId('onboarding-vitality-category-mentalVitalityScore-progress')).props.accessibilityValue.now).toBe(25);
+    expect((await findByTestId('onboarding-vitality-category-physicalVitalityScore-progress')).props.accessibilityValue.now).toBe(25);
     expect(mockReplace).not.toHaveBeenCalled();
 
     fireEvent.press(getByText('Continue to app'));

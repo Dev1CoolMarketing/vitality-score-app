@@ -1,3 +1,5 @@
+import { TRADEMARK_NAME } from '@/lib/branding';
+
 const LAST_AUTH_BRAND_METADATA_KEY = 'last_auth_brand';
 const TSHOTS_AUTH_EMAIL_BRAND = 'tshots';
 const VITALITY_AUTH_EMAIL_BRAND = 'vitality';
@@ -132,18 +134,18 @@ function buildBrandConfig(
     accentColor: brand === VITALITY_AUTH_EMAIL_BRAND ? '#3C6B3C' : '#0EA5E9',
     footerCopy:
       brand === VITALITY_AUTH_EMAIL_BRAND
-        ? 'You received this email because of activity connected to your Vitality Score account.'
+        ? `You received this email because of activity connected to your ${TRADEMARK_NAME} account.`
         : 'You received this email because of activity on your T-Shots account.',
     homeUrl,
     logoUrl: `${homeUrl}/email-logo.png`,
-    name: brand === VITALITY_AUTH_EMAIL_BRAND ? 'Vitality Score' : 'T-Shots',
+    name: brand === VITALITY_AUTH_EMAIL_BRAND ? TRADEMARK_NAME : 'T-Shots',
     privacyUrl:
       brand === VITALITY_AUTH_EMAIL_BRAND
         ? `${homeUrl}/privacy`
         : `${homeUrl}/privacy-policy`,
     supportEmail,
     supportLabel:
-      brand === VITALITY_AUTH_EMAIL_BRAND ? 'Vitality Score Support' : 'T-Shots Support',
+      brand === VITALITY_AUTH_EMAIL_BRAND ? `${TRADEMARK_NAME} Support` : 'T-Shots Support',
     supportMailto: `mailto:${supportEmail}`,
     termsUrl:
       brand === VITALITY_AUTH_EMAIL_BRAND ? `${homeUrl}/terms` : `${homeUrl}/terms-of-use`,
@@ -169,7 +171,7 @@ function buildLinkMessageConfig(
   actionType: string,
   brand: AuthEmailBrand,
 ): LinkMessageConfig {
-  const brandName = brand === VITALITY_AUTH_EMAIL_BRAND ? 'Vitality Score' : 'T-Shots';
+  const brandName = brand === VITALITY_AUTH_EMAIL_BRAND ? TRADEMARK_NAME : 'T-Shots';
   switch (actionType) {
     case 'signup':
       return {
@@ -178,7 +180,7 @@ function buildLinkMessageConfig(
         preview: `Confirm your ${brandName} account`,
         subject:
           brand === VITALITY_AUTH_EMAIL_BRAND
-            ? 'Confirm your Vitality Score account'
+            ? `Confirm your ${TRADEMARK_NAME} account`
             : 'Confirm your T-Shots account',
         title: 'Confirm your email',
       };
@@ -189,7 +191,7 @@ function buildLinkMessageConfig(
         preview: `Accept your ${brandName} invitation`,
         subject:
           brand === VITALITY_AUTH_EMAIL_BRAND
-            ? 'Your Vitality Score invitation'
+            ? `Your ${TRADEMARK_NAME} invitation`
             : 'Your T-Shots invitation',
         title: 'You are invited',
       };
@@ -200,7 +202,7 @@ function buildLinkMessageConfig(
         preview: `Your ${brandName} sign-in link`,
         subject:
           brand === VITALITY_AUTH_EMAIL_BRAND
-            ? 'Your Vitality Score sign-in link'
+            ? `Your ${TRADEMARK_NAME} sign-in link`
             : 'Your T-Shots sign-in link',
         title: 'Your sign-in link',
       };
@@ -211,7 +213,7 @@ function buildLinkMessageConfig(
         preview: `Reset your ${brandName} password`,
         subject:
           brand === VITALITY_AUTH_EMAIL_BRAND
-            ? 'Reset your Vitality Score password'
+            ? `Reset your ${TRADEMARK_NAME} password`
             : 'Reset your T-Shots password',
         title: 'Reset your password',
       };
@@ -222,7 +224,7 @@ function buildLinkMessageConfig(
         preview: `Approve your ${brandName} email change`,
         subject:
           brand === VITALITY_AUTH_EMAIL_BRAND
-            ? 'Approve your Vitality Score email change'
+            ? `Approve your ${TRADEMARK_NAME} email change`
             : 'Approve your T-Shots email change',
         title: 'Approve this email change',
       };
@@ -233,7 +235,7 @@ function buildLinkMessageConfig(
         preview: `Confirm your new ${brandName} email`,
         subject:
           brand === VITALITY_AUTH_EMAIL_BRAND
-            ? 'Confirm your new Vitality Score email'
+            ? `Confirm your new ${TRADEMARK_NAME} email`
             : 'Confirm your new T-Shots email',
         title: 'Confirm your new email',
       };
@@ -426,7 +428,7 @@ function buildNotificationMessage(params: {
   to: string;
 }): SupabaseSendEmailMessage {
   const brandName =
-    params.brand === VITALITY_AUTH_EMAIL_BRAND ? 'Vitality Score' : 'T-Shots';
+    params.brand === VITALITY_AUTH_EMAIL_BRAND ? TRADEMARK_NAME : 'T-Shots';
   const notification = resolveNotificationCopy(params.actionType, brandName, params.payload);
   const template = buildNotificationTemplate({
     brandConfig: params.brandConfig,

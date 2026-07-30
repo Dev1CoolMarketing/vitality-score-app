@@ -4,18 +4,23 @@ import { useRouter } from 'expo-router';
 
 import { LEGAL_COPYRIGHT, LEGAL_LINKS } from '@/lib/legal';
 import { layoutStyles } from '@/styles/layout';
+import { TRADEMARK_NAME } from '@/lib/branding';
+import { useAppTheme } from '@/hooks/useAppTheme';
+import type { AppPalette } from '@/lib/theme/appTheme';
 
 export function Footer() {
   const router = useRouter();
+  const { palette } = useAppTheme();
+  const styles = React.useMemo(() => createStyles(palette), [palette]);
   const { width } = useWindowDimensions();
   const isCompact = width < 1024;
 
   return (
     <View style={styles.wrapper}>
-      <View style={[layoutStyles.constrained, styles.inner]}>
+      <View style={[layoutStyles.constrainedWide, styles.inner]}>
         <View style={[styles.headerRow, isCompact ? styles.headerRowCompact : undefined]}>
           <View style={styles.brandBlock}>
-            <Text style={styles.brand}>Vitality Score™</Text>
+            <Text style={styles.brand}>{TRADEMARK_NAME}™</Text>
             <Text style={styles.tagline}>
               Your map for hormone care. Information in the app is for general education and is not medical advice.
             </Text>
@@ -49,11 +54,11 @@ export function Footer() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (palette: AppPalette) => StyleSheet.create({
   wrapper: {
-    backgroundColor: '#E9E3D3',
+    backgroundColor: palette.surfaceInset,
     borderTopWidth: 1,
-    borderTopColor: '#D7D1C2',
+    borderTopColor: palette.border,
     paddingVertical: 32,
   },
   inner: {
@@ -75,13 +80,13 @@ const styles = StyleSheet.create({
   brand: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#0F140E',
+    color: palette.text,
     letterSpacing: 3,
   },
   tagline: {
     fontSize: 16,
     lineHeight: 18,
-    color: '#5F695C',
+    color: palette.textMuted,
     maxWidth: 420,
   },
   linkColumn: {
@@ -95,23 +100,23 @@ const styles = StyleSheet.create({
   columnTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0F140E',
+    color: palette.text,
   },
   linkRow: {
     paddingVertical: 2,
   },
   linkLabel: {
     fontSize: 16,
-    color: '#3C6B3C',
+    color: palette.accent,
     fontWeight: '600',
   },
   divider: {
     height: 1,
-    backgroundColor: '#D7D1C2',
+    backgroundColor: palette.border,
   },
   copyright: {
     fontSize: 16,
-    color: '#5F695C',
+    color: palette.textMuted,
     textAlign: 'center',
   },
 });

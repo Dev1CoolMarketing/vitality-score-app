@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Text, TextInput, Animated, View, Platform } from 'react-native';
 import { AppErrorBoundary } from '@/components/AppErrorBoundary';
-import { NavBar } from '@/components/NavBar';
 import { PushNotificationsController } from '@/components/PushNotificationsController';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { AuthProvider } from '@/providers/AuthProvider';
@@ -18,6 +17,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
 import { NotoSans_700Bold } from '@expo-google-fonts/noto-sans';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import 'react-native-reanimated';
 import './globals.css';
@@ -99,140 +99,143 @@ function RootLayoutContent({
         };
 
   return (
-    <SafeAreaProvider>
-      <SafeAreaView
-        style={{
-          flex: 1,
-          paddingHorizontal: 0,
-          backgroundColor: palette.background,
-          paddingTop: Platform.OS === 'web' ? 16 : 0,
-        }}
-        edges={Platform.OS === 'web' ? [] : ['top']}
-      >
-        <QueryClientProvider client={queryClient}>
-          <AuthProvider>
-            <PushNotificationsProvider>
-              <ThemeProvider value={navTheme}>
-                <View style={{ flex: 1, backgroundColor: palette.background }}>
-                  <Stack
-                    screenOptions={{
-                      headerShown: Platform.OS === 'web',
-                      header: () => <NavBar />,
-                      contentStyle: { backgroundColor: palette.background },
-                    }}
-                  >
-                    <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-                    <Stack.Screen name="(tabs)" />
-                    <Stack.Screen name="get-app" options={{ headerShown: false }} />
-                    <Stack.Screen name="+not-found" />
-                  </Stack>
-                  <PushNotificationsController />
-                  <StatusBar style={resolvedTheme === 'dark' ? 'light' : 'dark'} />
-                  {bootVisible ? (
-                    <Animated.View
-                      pointerEvents="none"
-                      style={{
-                        position: 'absolute',
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        opacity: bootOpacity,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        backgroundColor: palette.background,
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <SafeAreaView
+          style={{
+            flex: 1,
+            paddingHorizontal: 0,
+            backgroundColor: palette.background,
+            paddingTop: Platform.OS === 'web' ? 16 : 0,
+          }}
+          edges={Platform.OS === 'web' ? [] : ['top']}
+        >
+          <QueryClientProvider client={queryClient}>
+            <AuthProvider>
+              <PushNotificationsProvider>
+                <ThemeProvider value={navTheme}>
+                  <View style={{ flex: 1, backgroundColor: palette.background }}>
+                    <Stack
+                      screenOptions={{
+                        // (tabs)/_layout renders <NavBar /> itself so it shows on
+                        // native too; a Stack header here would duplicate it.
+                        headerShown: false,
+                        contentStyle: { backgroundColor: palette.background },
                       }}
                     >
-                      <View style={{ position: 'relative' }}>
-                        <Text
-                          onLayout={(event) => {
-                            const { width, height } = event.nativeEvent.layout;
-                            setTitleLayout({ width, height });
-                          }}
-                          style={{
-                            fontFamily: 'Inter_700Bold',
-                            fontSize: 48,
-                            letterSpacing: 10,
-                            color: palette.text,
-                          }}
-                        >
-                          {BOOT_TEXT}
-                        </Text>
-                        {titleLayout.width > 0 ? (
-                          <MaskedView
-                            style={{
-                              position: 'absolute',
-                              top: 0,
-                              left: 0,
-                              width: titleLayout.width,
-                              height: titleLayout.height,
-                            }}
-                            maskElement={
-                              <Text
-                                style={{
-                                  fontFamily: 'Inter_700Bold',
-                                  fontSize: 48,
-                                  letterSpacing: 10,
-                                  color: '#000000',
-                                }}
-                              >
-                                {BOOT_TEXT}
-                              </Text>
-                            }
-                          >
-                            <AnimatedLinearGradient
-                              colors={[
-                                palette.headerGradientStart,
-                                palette.accent,
-                                palette.headerGradientStart,
-                              ]}
-                              start={{ x: 0, y: 0.5 }}
-                              end={{ x: 1, y: 0.5 }}
-                              style={{
-                                width: titleLayout.width * 2,
-                                height: titleLayout.height,
-                                transform: [{ translateX: shimmerTranslate }],
-                              }}
-                            />
-                          </MaskedView>
-                        ) : null}
-                      </View>
-                      <View
+                      <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+                      <Stack.Screen name="(tabs)" />
+                      <Stack.Screen name="get-app" options={{ headerShown: false }} />
+                      <Stack.Screen name="+not-found" />
+                    </Stack>
+                    <PushNotificationsController />
+                    <StatusBar style={resolvedTheme === 'dark' ? 'light' : 'dark'} />
+                    {bootVisible ? (
+                      <Animated.View
+                        pointerEvents="none"
                         style={{
-                          marginTop: 18,
+                          position: 'absolute',
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          opacity: bootOpacity,
                           alignItems: 'center',
+                          justifyContent: 'center',
+                          backgroundColor: palette.background,
                         }}
                       >
+                        <View style={{ position: 'relative' }}>
+                          <Text
+                            onLayout={(event) => {
+                              const { width, height } = event.nativeEvent.layout;
+                              setTitleLayout({ width, height });
+                            }}
+                            style={{
+                              fontFamily: 'Inter_700Bold',
+                              fontSize: 48,
+                              letterSpacing: 10,
+                              color: palette.text,
+                            }}
+                          >
+                            {BOOT_TEXT}
+                          </Text>
+                          {titleLayout.width > 0 ? (
+                            <MaskedView
+                              style={{
+                                position: 'absolute',
+                                top: 0,
+                                left: 0,
+                                width: titleLayout.width,
+                                height: titleLayout.height,
+                              }}
+                              maskElement={
+                                <Text
+                                  style={{
+                                    fontFamily: 'Inter_700Bold',
+                                    fontSize: 48,
+                                    letterSpacing: 10,
+                                    color: '#000000',
+                                  }}
+                                >
+                                  {BOOT_TEXT}
+                                </Text>
+                              }
+                            >
+                              <AnimatedLinearGradient
+                                colors={[
+                                  palette.headerGradientStart,
+                                  palette.accent,
+                                  palette.headerGradientStart,
+                                ]}
+                                start={{ x: 0, y: 0.5 }}
+                                end={{ x: 1, y: 0.5 }}
+                                style={{
+                                  width: titleLayout.width * 2,
+                                  height: titleLayout.height,
+                                  transform: [{ translateX: shimmerTranslate }],
+                                }}
+                              />
+                            </MaskedView>
+                          ) : null}
+                        </View>
                         <View
                           style={{
-                            width: BOOT_BAR_WIDTH,
-                            height: BOOT_BAR_HEIGHT,
-                            borderRadius: BOOT_BAR_HEIGHT / 2,
-                            backgroundColor: palette.border,
-                            overflow: 'hidden',
+                            marginTop: 18,
+                            alignItems: 'center',
                           }}
                         >
-                          <Animated.View
+                          <View
                             style={{
+                              width: BOOT_BAR_WIDTH,
                               height: BOOT_BAR_HEIGHT,
-                              width: loaderProgress.interpolate({
-                                inputRange: [0, 1],
-                                outputRange: [0, BOOT_BAR_WIDTH],
-                              }),
-                              backgroundColor: palette.accent,
+                              borderRadius: BOOT_BAR_HEIGHT / 2,
+                              backgroundColor: palette.border,
+                              overflow: 'hidden',
                             }}
-                          />
+                          >
+                            <Animated.View
+                              style={{
+                                height: BOOT_BAR_HEIGHT,
+                                width: loaderProgress.interpolate({
+                                  inputRange: [0, 1],
+                                  outputRange: [0, BOOT_BAR_WIDTH],
+                                }),
+                                backgroundColor: palette.accent,
+                              }}
+                            />
+                          </View>
                         </View>
-                      </View>
-                    </Animated.View>
-                  ) : null}
-                </View>
-              </ThemeProvider>
-            </PushNotificationsProvider>
-          </AuthProvider>
-        </QueryClientProvider>
-      </SafeAreaView>
-    </SafeAreaProvider>
+                      </Animated.View>
+                    ) : null}
+                  </View>
+                </ThemeProvider>
+              </PushNotificationsProvider>
+            </AuthProvider>
+          </QueryClientProvider>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 

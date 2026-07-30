@@ -24,7 +24,7 @@ import type {
   VitalityTrackingFieldErrors,
   VitalityTrackingValues,
 } from '@/components/vitality/types';
-import type { VitalityTrackingPreferences } from '@/lib/api/customers';
+import type { VitalityTrackingToggleKey } from '@/lib/api/customers';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import type { AppPalette } from '@/lib/theme/appTheme';
 import {
@@ -33,14 +33,17 @@ import {
   type EnergyScores,
   vitalityMetricOrder,
 } from '@/lib/vitality';
+import { TRADEMARK_NAME } from '@/lib/branding';
+import { CONTENT_MAX_WIDTH, TABLET_BREAKPOINT, layoutStyles } from '@/styles/layout';
 
 type VitalityLogScreenProps = {
   initialTracking: VitalityTrackingValues;
   initialValues: EnergyScores;
   onClose: () => void;
+  onLearnMore?: () => void;
   onSave: (values: EnergyScores, tracking: VitalityTrackingValues) => void;
   onToggleTrackingPreference: (
-    key: keyof VitalityTrackingPreferences,
+    key: VitalityTrackingToggleKey,
   ) => void | Promise<void>;
   preferencesLoading?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -107,6 +110,7 @@ export default function VitalityLogScreen({
   initialTracking,
   initialValues,
   onClose,
+  onLearnMore,
   onSave,
   onToggleTrackingPreference,
   preferencesLoading = false,
@@ -118,7 +122,10 @@ export default function VitalityLogScreen({
   const { palette } = useAppTheme();
   const styles = useMemo(() => createStyles(palette), [palette]);
   const resolvedWidth = viewportWidth ?? width;
-  const isMobile = resolvedWidth < 768;
+  const isMobile = resolvedWidth < TABLET_BREAKPOINT;
+  // The question column is capped in px, so the width the meter and sliders
+  // actually get is the cap — not the viewport — once we're past it.
+  const columnWidth = Math.min(resolvedWidth, CONTENT_MAX_WIDTH);
   const scrollRef = useRef<ScrollView>(null);
   const [values, setValues] = useState<EnergyScores>(initialValues);
   const [tracking, setTracking] = useState<VitalityTrackingDraftValues>(
@@ -132,6 +139,7 @@ export default function VitalityLogScreen({
   const [draftErrors, setDraftErrors] = useState<VitalityTrackingFieldErrors>(
     trackingErrors ?? {},
   );
+  const [hasAdjustedAnyMetric, setHasAdjustedAnyMetric] = useState(false);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: true });
@@ -152,7 +160,7 @@ export default function VitalityLogScreen({
   const isLastStep = activeStepIndex === OPTIONAL_TRACKING_INDEX;
   const activeMetric = activeMetricId ? findMetricDescriptor(activeMetricId) : null;
   const primaryActionLabel = isOptionalTrackingStep
-    ? 'Save Vitality Score'
+    ? `Save ${TRADEMARK_NAME}`
     : activeStepIndex === VITALITY_QUESTION_STEPS.length - 1
       ? 'Optional tracking'
       : 'Next question';
@@ -175,6 +183,7 @@ export default function VitalityLogScreen({
 
   const handleMetricChange = useCallback(
     (metricId: EnergyScoreKey, nextValue: number) => {
+      setHasAdjustedAnyMetric(true);
       setValues((current) => ({ ...current, [metricId]: nextValue }));
       setDraftErrors((current) => ({ ...current, vitalityRequired: undefined }));
     },
@@ -200,7 +209,7 @@ export default function VitalityLogScreen({
   }, []);
 
   const handleToggleTrackingPreference = useCallback(
-    (key: keyof VitalityTrackingPreferences) => {
+    (key: VitalityTrackingToggleKey) => {
       setTracking((current) => ({
         ...current,
         preferences: {
@@ -226,11 +235,11 @@ export default function VitalityLogScreen({
 
   return (
     <View style={[styles.screen, style]}>
-      <View style={styles.header}>
+      <View style={[styles.header, layoutStyles.constrained]}>
         <View style={styles.headerOffset} />
         <View style={styles.headerCopy} />
         <Pressable
-          accessibilityLabel="Close Vitality Score"
+          accessibilityLabel={`Close ${TRADEMARK_NAME}`}
           accessibilityRole="button"
           hitSlop={10}
           onPress={onClose}
@@ -244,15 +253,21 @@ export default function VitalityLogScreen({
       <ScrollView
         ref={scrollRef}
         bounces={false}
-        contentContainerStyle={[styles.content, isMobile && styles.contentMobile]}
+        contentContainerStyle={[
+          styles.content,
+          isMobile && styles.contentMobile,
+          activeQuestion && styles.contentQuestionStep,
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        style={styles.scrollView}
+        testID="vitality-scroll"
       >
         <View style={styles.progressBlock}>
           {isOptionalTrackingStep ? null : (
             <View style={styles.progressMetaRow}>
-              <Text style={styles.progressMetaLabel}>Your progress</Text>
-              <Text style={styles.progressMetaLabel}>
+              <Text style={styles.progressMetaTitle}>YOUR PROGRESS</Text>
+              <Text style={styles.progressMetaCount}>
                 {activeStepIndex + 1} of {VITALITY_QUESTION_STEPS.length}
               </Text>
             </View>
@@ -262,7 +277,7 @@ export default function VitalityLogScreen({
               <View style={styles.progressRow}>
                 {VITALITY_QUESTION_STEPS.map((step, index) => {
                   const active = index === activeStepIndex;
-                  const complete = index < activeStepIndex;
+                  const answered = values[step.metricId] !== null;
 
                   return (
                     <Pressable
@@ -275,7 +290,7 @@ export default function VitalityLogScreen({
                         styles.progressSegment,
                         {
                           backgroundColor:
-                            complete || active
+                            answered || active
                               ? step.category.accentColor
                               : step.category.accentTint,
                         },
@@ -305,18 +320,23 @@ export default function VitalityLogScreen({
         </View>
 
         {activeQuestion ? (
-          <View style={styles.questionCard}>
+          <View style={styles.questionCard} testID="vitality-question-card">
             <MetricRow
               accentColor={activeQuestion.category.accentColor}
               accentTint={activeQuestion.category.accentTint}
-              categoryLabel={activeQuestion.category.label.replace(/ Score™$/, '')}
               descriptor={activeQuestion.descriptor}
+              expandGestureArea
               metricId={activeQuestion.metricId}
               onChange={(nextValue) =>
                 handleMetricChange(activeQuestion.metricId, nextValue)
               }
+              onLearnMore={onLearnMore}
               onOpenDescription={handleOpenDescription}
+              showDragHint={
+                values[activeQuestion.metricId] === null && !hasAdjustedAnyMetric
+              }
               value={values[activeQuestion.metricId]}
+              viewportWidth={columnWidth}
             />
           </View>
         ) : (
@@ -333,11 +353,14 @@ export default function VitalityLogScreen({
         )}
       </ScrollView>
 
-      <View style={[styles.footerNav, isMobile && styles.footerNavMobile]}>
+      <View
+        style={[styles.footerNav, isMobile && styles.footerNavMobile]}
+        testID="vitality-footer-nav"
+      >
         {primaryDisabled ? (
           <Text style={styles.footerHint}>{primaryHint}</Text>
         ) : null}
-        <View style={styles.footerNavInner}>
+        <View style={[styles.footerNavInner, layoutStyles.constrained]}>
           <Pressable
             accessibilityRole="button"
             disabled={activeStepIndex === 0}
@@ -386,6 +409,9 @@ const createStyles = (palette: AppPalette) =>
       gap: 16,
       padding: 20,
     },
+    scrollView: {
+      flex: 1,
+    },
     header: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -422,9 +448,15 @@ const createStyles = (palette: AppPalette) =>
     content: {
       gap: 18,
       paddingBottom: 20,
+      width: '100%',
+      maxWidth: CONTENT_MAX_WIDTH,
+      alignSelf: 'center',
     },
     contentMobile: {
       paddingBottom: 28,
+    },
+    contentQuestionStep: {
+      flexGrow: 1,
     },
     progressBlock: {
       gap: 10,
@@ -437,13 +469,17 @@ const createStyles = (palette: AppPalette) =>
       justifyContent: 'space-between',
       gap: 16,
     },
-    progressMetaLabel: {
+    progressMetaTitle: {
+      color: palette.text,
+      fontSize: 16,
+      lineHeight: 20,
+      fontWeight: '800',
+    },
+    progressMetaCount: {
       color: palette.textMuted,
-      fontSize: 10,
-      fontFamily: 'SpaceMono',
-      fontWeight: '500',
-      letterSpacing: 0.4,
-      textTransform: 'none',
+      fontSize: 16,
+      lineHeight: 20,
+      fontWeight: '700',
     },
     sectionLegend: {
       alignItems: 'stretch',
@@ -501,6 +537,7 @@ const createStyles = (palette: AppPalette) =>
     questionCard: {
       flex: 1,
       alignSelf: 'stretch',
+      minHeight: 0,
       padding: 0,
       gap: 20,
     },
@@ -519,6 +556,9 @@ const createStyles = (palette: AppPalette) =>
       fontWeight: '600',
       textAlign: 'center',
       marginBottom: 10,
+      width: '100%',
+      maxWidth: CONTENT_MAX_WIDTH,
+      alignSelf: 'center',
     },
     footerNavInner: {
       flexDirection: 'row',

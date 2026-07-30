@@ -18,14 +18,18 @@ import { useLoginRedirect } from '@/hooks/useLoginRedirect';
 import { useNotifications } from '@/hooks/useNotifications';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useAuth } from '@/hooks/useAuth';
+import { useAppTheme } from '@/hooks/useAppTheme';
 import type { NotificationItem } from '@/lib/api/notifications';
 import { getNotificationTarget } from '@/lib/notificationTargets';
+import type { AppPalette } from '@/lib/theme/appTheme';
 
 function formatNotificationTimestamp(value: string) {
   return new Date(value).toLocaleString();
 }
 
 export default function NotificationsScreen() {
+  const { palette } = useAppTheme();
+  const styles = useMemo(() => createStyles(palette), [palette]);
   const router = useRouter();
   const { status } = useAuth();
   const { width } = useWindowDimensions();
@@ -184,10 +188,10 @@ export default function NotificationsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (palette: AppPalette) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F2EEE3',
+    backgroundColor: palette.background,
   },
   content: {
     padding: 16,
@@ -198,33 +202,33 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
-    backgroundColor: '#F2EEE3',
+    backgroundColor: palette.background,
     gap: 16,
   },
   title: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#0F140E',
+    color: palette.text,
   },
   subtitle: {
     fontSize: 16,
-    color: '#5F695C',
+    color: palette.textMuted,
   },
   error: {
     fontSize: 16,
-    color: '#8A3220',
+    color: palette.dangerText,
   },
   card: {
-    backgroundColor: '#fff',
+    backgroundColor: palette.backgroundElevated,
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#D7D1C2',
+    borderColor: palette.border,
     gap: 8,
   },
   cardUnread: {
-    borderColor: '#3C6B3C',
-    shadowColor: '#3C6B3C',
+    borderColor: palette.accent,
+    shadowColor: palette.shadow,
     shadowOpacity: 0.08,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 4 },
@@ -238,26 +242,26 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0F140E',
+    color: palette.text,
     flex: 1,
   },
   badge: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#3C6B3C',
+    color: palette.accent,
   },
   cardBody: {
     fontSize: 15,
-    color: '#5F695C',
+    color: palette.textMuted,
   },
   cardMeta: {
     fontSize: 12,
-    color: '#5F695C',
+    color: palette.textMuted,
     textTransform: 'uppercase',
     letterSpacing: 1,
   },
   button: {
-    backgroundColor: '#3C6B3C',
+    backgroundColor: '#447744',
     borderRadius: 999,
     paddingVertical: 12,
     paddingHorizontal: 18,
@@ -269,7 +273,7 @@ const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(15, 20, 14, 0.42)',
+    backgroundColor: palette.overlay,
   },
   modalOverlayWide: {
     justifyContent: 'center',
@@ -278,7 +282,7 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
   },
   modalPanel: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: palette.surfaceRaised,
     overflow: 'hidden',
   },
   modalSheet: {
@@ -303,12 +307,12 @@ const styles = StyleSheet.create({
     paddingTop: Platform.OS === 'ios' ? 16 : 18,
     paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#D7D1C2',
+    borderBottomColor: palette.border,
   },
   modalHeaderLabel: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#5F695C',
+    color: palette.textMuted,
     textTransform: 'uppercase',
     letterSpacing: 1,
   },
@@ -319,7 +323,7 @@ const styles = StyleSheet.create({
   modalCloseButtonLabel: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#3C6B3C',
+    color: palette.accent,
   },
   modalContent: {
     paddingHorizontal: 20,
@@ -331,16 +335,16 @@ const styles = StyleSheet.create({
     fontSize: 22,
     lineHeight: 28,
     fontWeight: '800',
-    color: '#0F140E',
+    color: palette.text,
   },
   modalBody: {
     fontSize: 16,
     lineHeight: 24,
-    color: '#5F695C',
+    color: palette.textMuted,
   },
   modalMeta: {
     fontSize: 12,
-    color: '#5F695C',
+    color: palette.textMuted,
     textTransform: 'uppercase',
     letterSpacing: 1,
   },
@@ -349,12 +353,12 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: Platform.OS === 'ios' ? 22 : 18,
     borderTopWidth: 1,
-    borderTopColor: '#D7D1C2',
+    borderTopColor: palette.border,
   },
   modalPrimaryButton: {
     minHeight: 50,
     borderRadius: 14,
-    backgroundColor: '#3C6B3C',
+    backgroundColor: '#447744',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 18,

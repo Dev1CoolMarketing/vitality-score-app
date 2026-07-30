@@ -48,6 +48,14 @@ export interface AuthUser {
     username: string;
     name?: string | null;
     birthYear: number;
+    vitalityPreferences?: {
+      includeTestosterone?: boolean;
+      includeExercise?: boolean;
+      includeSleep?: boolean;
+      includeStress?: boolean;
+      includeWeight?: boolean;
+      testosteroneGoalNgDl?: number | null;
+    } | null;
   } | null;
 }
 

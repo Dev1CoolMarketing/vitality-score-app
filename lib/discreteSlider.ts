@@ -15,13 +15,17 @@ export const clampDiscreteSliderValue = (
   value: number,
   min: number,
   max: number,
-) => Math.max(min, Math.min(max, value));
+) => {
+  'worklet';
+  return Math.max(min, Math.min(max, value));
+};
 
 export const getDiscreteSliderRatio = (
   value: number,
   min: number,
   max: number,
 ) => {
+  'worklet';
   if (max === min) {
     return 0;
   }
@@ -37,6 +41,7 @@ export const getDiscreteSliderRawValueFromTrackPosition = (
   min: number,
   max: number,
 ) => {
+  'worklet';
   if (trackWidth <= 0) {
     return min;
   }
@@ -58,6 +63,7 @@ export const getStableRoundedSliderValue = ({
   max: number;
   snapThreshold?: number;
 }) => {
+  'worklet';
   const clampedRawValue = clampDiscreteSliderValue(rawValue, min, max);
   const clampedLastValue = clampDiscreteSliderValue(lastRoundedValue, min, max);
 
@@ -77,6 +83,7 @@ export const getDiscreteSliderThumbOffset = ({
   thumbSize: number;
   ratio: number;
 }) => {
+  'worklet';
   if (trackWidth <= 0) {
     return 0;
   }

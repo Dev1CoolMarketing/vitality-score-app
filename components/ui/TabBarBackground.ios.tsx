@@ -2,14 +2,18 @@ import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { BlurView } from 'expo-blur';
 import { StyleSheet } from 'react-native';
 
+import { useAppTheme } from '@/hooks/useAppTheme';
+
 export default function BlurTabBarBackground() {
+  const { palette, resolvedTheme } = useAppTheme();
+
   return (
     <BlurView
       // System chrome material automatically adapts to the system's theme
       // and matches the native tab bar appearance on iOS.
-      tint="light"
+      tint={resolvedTheme === 'dark' ? 'dark' : 'light'}
       intensity={90}
-      style={[StyleSheet.absoluteFill, styles.background]}
+      style={[StyleSheet.absoluteFill, { backgroundColor: palette.backgroundElevated }]}
     />
   );
 }
@@ -17,9 +21,3 @@ export default function BlurTabBarBackground() {
 export function useBottomTabOverflow() {
   return useBottomTabBarHeight();
 }
-
-const styles = StyleSheet.create({
-  background: {
-    backgroundColor: 'rgba(255, 255, 255, 0.9)',
-  },
-});

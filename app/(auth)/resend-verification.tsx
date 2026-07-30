@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { Link, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
+import { TRADEMARK_NAME } from '@/lib/branding';
 
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -67,7 +68,7 @@ export default function ResendVerificationScreen() {
       >
         <View style={styles.cardShell}>
           <View style={styles.headingBlock}>
-            <Text style={styles.kicker}>Vitality Score</Text>
+            <Text style={styles.kicker}>{TRADEMARK_NAME}</Text>
             <Text style={styles.title}>Resend verification</Text>
             <Text style={styles.subtitle}>Enter your email and we’ll send a fresh verification link.</Text>
           </View>

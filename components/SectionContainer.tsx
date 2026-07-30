@@ -1,28 +1,35 @@
 import type { ReactNode } from 'react';
 import type { DimensionValue, StyleProp, ViewStyle } from 'react-native';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
-import { CONTENT_MAX_WIDTH, layoutStyles } from '@/styles/layout';
+import { StyleSheet, View } from 'react-native';
+import { CONTENT_MAX_WIDTH, WIDE_CONTENT_MAX_WIDTH } from '@/styles/layout';
 
 type SectionContainerProps = {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
   fullBleed?: boolean;
   maxWidth?: DimensionValue;
+  /** Opt into the roomier measure for chart- or media-heavy sections. */
+  wide?: boolean;
 };
 
-export function SectionContainer({ children, style, fullBleed = false, maxWidth }: SectionContainerProps) {
-  const { width } = useWindowDimensions();
-  const isLargeScreen = width >= 1024;
-  const useFullBleed = fullBleed && !isLargeScreen;
-  const resolvedMaxWidth = useFullBleed ? '100%' : maxWidth ?? CONTENT_MAX_WIDTH;
+export function SectionContainer({
+  children,
+  style,
+  fullBleed = false,
+  maxWidth,
+  wide = false,
+}: SectionContainerProps) {
+  // A px max-width is self-responsive: 100% below the cap, pinned and centred
+  // above it. No breakpoint needed, and no snap at any particular width.
+  const resolvedMaxWidth = fullBleed
+    ? '100%'
+    : (maxWidth ?? (wide ? WIDE_CONTENT_MAX_WIDTH : CONTENT_MAX_WIDTH));
 
   return (
     <View
       style={[
-        layoutStyles.constrained,
         styles.base,
-        isLargeScreen ? styles.half : styles.full,
-        useFullBleed ? styles.fullBleed : undefined,
+        fullBleed ? styles.fullBleed : undefined,
         { maxWidth: resolvedMaxWidth },
         style,
       ]}
@@ -35,21 +42,11 @@ export function SectionContainer({ children, style, fullBleed = false, maxWidth 
 const styles = StyleSheet.create({
   base: {
     width: '100%',
-    maxWidth: CONTENT_MAX_WIDTH,
     alignSelf: 'center',
     paddingHorizontal: 8,
   },
   fullBleed: {
-    maxWidth: '100%',
     width: '100%',
     paddingHorizontal: 12,
-  },
-  half: {
-    width: '50%',
-    maxWidth: CONTENT_MAX_WIDTH,
-  },
-  full: {
-    width: '100%',
-    maxWidth: CONTENT_MAX_WIDTH,
   },
 });

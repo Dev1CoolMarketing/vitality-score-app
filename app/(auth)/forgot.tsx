@@ -18,6 +18,7 @@ import {
   getSupabaseUserFacingErrorMessage,
 } from '@/lib/supabase';
 import { recordStartupTrace } from '@/lib/startupTrace';
+import { TRADEMARK_NAME } from '@/lib/branding';
 
 export default function ForgotPasswordScreen() {
   const [email, setEmail] = useState('');
@@ -76,7 +77,7 @@ export default function ForgotPasswordScreen() {
       >
         <View style={styles.cardShell}>
           <View style={styles.headingBlock}>
-            <Text style={styles.kicker}>Vitality Score</Text>
+            <Text style={styles.kicker}>{TRADEMARK_NAME}</Text>
             <Text style={styles.title}>Forgot password</Text>
             <Text style={styles.subtitle}>Enter your email and we’ll send a reset link.</Text>
           </View>

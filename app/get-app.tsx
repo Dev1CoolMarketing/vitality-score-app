@@ -4,10 +4,11 @@ import { ArrowRight, CheckCircle2 } from 'lucide-react-native';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import { resolveTshotsWebsiteUrl, TSHOTS_APP_STORE_URL } from '@/lib/config';
+import { TRADEMARK_NAME, VITALITY_WORD_LC } from '@/lib/branding';
 
 const checklist = [
-  'Your Vitality Score was already saved when you submitted the quiz.',
-  'Use the same email in Vitality Score and that score can attach during onboarding.',
+  `Your ${TRADEMARK_NAME} was already saved when you submitted the quiz.`,
+  `Use the same email in ${TRADEMARK_NAME} and that score can attach during onboarding.`,
   'The iPhone app is the primary next step for now, with web still available.',
 ] as const;
 
@@ -51,11 +52,11 @@ export default function GetAppScreen() {
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={[styles.shell, isCompact && styles.shellCompact]}>
           <View style={styles.copyColumn}>
-            <Text style={styles.eyebrow}>Vitality Score follow-up</Text>
-            <Text style={styles.title}>Take the next step inside the Vitality Score app.</Text>
+            <Text style={styles.eyebrow}>{TRADEMARK_NAME} follow-up</Text>
+            <Text style={styles.title}>Take the next step inside the {TRADEMARK_NAME} app.</Text>
             <Text style={styles.subtitle}>
               We already have your pre-signup score. Download the iPhone app, finish onboarding
-              with the same email address, and Vitality Score can link that score back to your account.
+              with the same email address, and {TRADEMARK_NAME} can link that score back to your account.
             </Text>
 
             <View style={styles.checklist}>
@@ -74,13 +75,13 @@ export default function GetAppScreen() {
               </Pressable>
               <Pressable onPress={handleContinue} style={styles.secondaryButton}>
                 <Text style={styles.secondaryButtonText}>
-                  {Platform.OS === 'web' ? 'Continue on the web' : 'Open Vitality Score'}
+                  {Platform.OS === 'web' ? 'Continue on the web' : `Open ${TRADEMARK_NAME}`}
                 </Text>
               </Pressable>
             </View>
 
             <Text style={styles.note}>
-              If you already installed Vitality Score, open it and continue onboarding with the same
+              If you already installed {TRADEMARK_NAME}, open it and continue onboarding with the same
               email you used for the quiz.
             </Text>
           </View>
@@ -94,9 +95,9 @@ export default function GetAppScreen() {
                 start={{ x: 0, y: 0 }}
                 style={styles.deviceScreen}
               >
-                <Text style={styles.deviceKicker}>VITALITY SCORE</Text>
+                <Text style={styles.deviceKicker}>{TRADEMARK_NAME.toUpperCase()}</Text>
                 <View style={styles.deviceScoreCard}>
-                  <Text style={styles.deviceScoreLabel}>Imported vitality score</Text>
+                  <Text style={styles.deviceScoreLabel}>Imported {VITALITY_WORD_LC} score</Text>
                   <Text style={styles.deviceScoreValue}>84</Text>
                   <Text style={styles.deviceScoreBody}>Saved and ready to connect during onboarding.</Text>
                 </View>

@@ -1,11 +1,25 @@
 import { apiRequest } from '@/lib/api/client';
 
+export type VitalityTrackingToggleKey =
+  | 'includeTestosterone'
+  | 'includeExercise'
+  | 'includeSleep'
+  | 'includeStress'
+  | 'includeWeight';
+
 export type VitalityTrackingPreferences = {
   includeTestosterone?: boolean;
   includeExercise?: boolean;
   includeSleep?: boolean;
   includeStress?: boolean;
   includeWeight?: boolean;
+  testosteroneGoalNgDl?: number | null;
+  // Personal daily targets behind the habit trends' goal pills. Unset falls back to
+  // DEFAULT_LIFESTYLE_GOALS in lib/careTracking.ts.
+  sleepGoalHours?: number | null;
+  hydrationGoalOz?: number | null;
+  exerciseGoalMinutes?: number | null;
+  stressCeiling?: number | null;
 };
 
 export type OnboardingVitalityScore = {
@@ -35,15 +49,21 @@ export type OnboardingVitalityScore = {
   claimedAt: string | null;
 };
 
+export type CustomerProfileRecord = {
+  username: string;
+  name?: string | null;
+  birthYear: number;
+  createdAt: string;
+  updatedAt: string;
+  vitalityPreferences?: VitalityTrackingPreferences;
+};
+
+export type CustomerProfileMutationResponse = CustomerProfileRecord & {
+  onboardingVitalityScore?: OnboardingVitalityScore | null;
+};
+
 export interface CustomerProfileEnvelope {
-  profile: {
-    username: string;
-    name?: string | null;
-    birthYear: number;
-    createdAt: string;
-    updatedAt: string;
-    vitalityPreferences?: VitalityTrackingPreferences;
-  };
+  profile: CustomerProfileRecord;
   favorites: CustomerFavoriteStore[];
 }
 
@@ -82,15 +102,7 @@ export const customersApi = {
       termsAcceptedAt?: string;
     },
   ) =>
-    apiRequest<{
-      username: string;
-      name?: string | null;
-      birthYear: number;
-      createdAt: string;
-      updatedAt: string;
-      vitalityPreferences?: VitalityTrackingPreferences;
-      onboardingVitalityScore?: OnboardingVitalityScore | null;
-    }>(
+    apiRequest<CustomerProfileMutationResponse>(
       '/customers/me/profile',
       {
         method: 'POST',
@@ -109,15 +121,7 @@ export const customersApi = {
       termsAcceptedAt?: string;
     },
   ) =>
-    apiRequest<{
-      username: string;
-      name?: string | null;
-      birthYear: number;
-      createdAt: string;
-      updatedAt: string;
-      vitalityPreferences?: VitalityTrackingPreferences;
-      onboardingVitalityScore?: OnboardingVitalityScore | null;
-    }>(
+    apiRequest<CustomerProfileMutationResponse>(
       '/customers/me/profile',
       {
         method: 'POST',
@@ -126,14 +130,7 @@ export const customersApi = {
       },
     ),
   regenerateUsername: (token: string) =>
-    apiRequest<{
-      username: string;
-      name?: string | null;
-      birthYear: number;
-      createdAt: string;
-      updatedAt: string;
-      vitalityPreferences?: VitalityTrackingPreferences;
-    }>('/customers/me/profile/regenerate-username', {
+    apiRequest<CustomerProfileRecord>('/customers/me/profile/regenerate-username', {
       method: 'POST',
       token,
     }),

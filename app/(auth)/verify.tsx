@@ -8,6 +8,7 @@ import {
   getSupabaseUserFacingErrorMessage,
 } from '@/lib/supabase';
 import { recordStartupTrace } from '@/lib/startupTrace';
+import { TRADEMARK_NAME } from '@/lib/branding';
 
 type VerifyStatus = 'loading' | 'success' | 'error';
 
@@ -131,7 +132,7 @@ export default function VerifyEmailScreen() {
       >
         <View style={styles.cardShell}>
           <View style={styles.headingBlock}>
-            <Text style={styles.kicker}>Vitality Score</Text>
+            <Text style={styles.kicker}>{TRADEMARK_NAME}</Text>
             <Text style={styles.title}>
               {status === 'success' ? 'Email verified' : status === 'error' ? 'Verification failed' : 'Verifying…'}
             </Text>

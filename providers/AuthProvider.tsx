@@ -96,6 +96,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     username: data.profile.username,
                     name: data.profile.name ?? null,
                     birthYear: data.profile.birthYear,
+                    vitalityPreferences: data.profile.vitalityPreferences ?? null,
                   },
                 },
               }

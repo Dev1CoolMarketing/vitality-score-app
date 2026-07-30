@@ -4,13 +4,18 @@ import { View as MockView } from 'react-native';
 
 import LabEntrySheet from '@/components/tracking/LabEntrySheet';
 import TrackingOverview from '@/components/tracking/TrackingOverview';
+import VitalityAssessmentSummaryContent from '@/components/tracking/VitalityAssessmentSummaryContent';
 import type { VitalityTrackingPreferences } from '@/lib/api/customers';
 import type { HormoneLog } from '@/lib/api/hormoneLogs';
 import {
+  buildVitalityAssessmentTimelineData,
   buildTrendSeries,
   buildQuickDosePrefill,
+  buildVitalityScoreTrendData,
   buildVitalityRollingDefaults,
   buildWeeklyAverageCards,
+  getSharedRangeSpanLabel,
+  getVitalityScoreDeltaLast90Days,
 } from '@/lib/trackingOverview';
 
 jest.mock('expo-linear-gradient', () => ({
@@ -92,6 +97,23 @@ const createVitalityLog = (offsetDays: number, value: number) => {
   });
 };
 
+const createVitalityLogAt = (dateTaken: string, value: number) =>
+  createLog({
+    logType: 'vitality',
+    dateTaken,
+    createdAt: dateTaken,
+    erectionStrength: value,
+    morningErections: value,
+    libido: value,
+    sexualThoughts: value,
+    energyLevels: value,
+    moodStability: value,
+    strengthEndurance: value,
+    concentrationSharpness: value,
+    bodyComposition: value,
+    sleepQuality: value,
+  });
+
 describe('Tracking Overview redesign', () => {
   beforeEach(() => {
     logCounter = 0;
@@ -145,7 +167,7 @@ describe('Tracking Overview redesign', () => {
     expect(defaults.values.moodStability).toBe(5);
   });
 
-  it('switches between vitality score, breakdown, and levels trend views', () => {
+  it('defaults to domain breakdown history with shared 3M/6M/12M controls', () => {
     const logs = [
       createVitalityLog(0, 7),
       createVitalityLog(1, 6),
@@ -157,49 +179,360 @@ describe('Tracking Overview redesign', () => {
         estradiolLevel: 34,
       }),
     ];
-    const { getByTestId } = render(
+    const { getAllByText, getByTestId, getByText, queryByTestId, queryByText } = render(
       <TrackingOverview
         logs={logs}
         onEditDoseLog={jest.fn()}
         onOpenFullDoseFlow={jest.fn()}
         onOpenFullVitalityFlow={jest.fn()}
         preferences={defaultPreferences}
+        variant="trends"
       />,
     );
 
-    const vitalityChart = getByTestId('tracking-line-chart-vitality');
-    expect(vitalityChart.props.data).toHaveLength(7);
-    expect(vitalityChart.props.initialSpacing).toBe(10);
-    expect(vitalityChart.props.maxValue).toBe(100);
-    expect(vitalityChart.props.mostNegativeValue).toBe(0);
+    expect(getByText('Domain Breakdown History')).toBeTruthy();
+    expect(queryByTestId('tracking-line-chart-vitality')).toBeNull();
+    expect(queryByTestId('tracking-line-chart-levels')).toBeNull();
+    expect(queryByTestId('tracking-area-chart-vitality')).toBeNull();
+    expect(queryByText('Hormone Levels')).toBeNull();
+    expect(queryByText('Trends')).toBeNull();
+    expect(getByText('Latest Assessment')).toBeTruthy();
 
-    fireEvent.press(getByTestId('tracking-trend-view-breakdown'));
+    // Legend uses the short domain names in one row above the chart.
+    expect(getAllByText('Sexual').length).toBeGreaterThan(0);
+    expect(getAllByText('Mental').length).toBeGreaterThan(0);
+    expect(getAllByText('Physical').length).toBeGreaterThan(0);
 
+    // Default range is 12M → twelve monthly buckets.
     const breakdownChart = getByTestId('tracking-line-chart-breakdown');
     expect(breakdownChart.props.dataSet).toHaveLength(3);
-    expect(breakdownChart.props.dataSet[0].data).toHaveLength(7);
-    expect(breakdownChart.props.initialSpacing).toBe(10);
+    expect(breakdownChart.props.dataSet[0].data).toHaveLength(12);
+    expect(breakdownChart.props.initialSpacing).toBe(4);
     expect(breakdownChart.props.mostNegativeValue).toBe(0);
 
-    fireEvent.press(getByTestId('tracking-trend-view-levels'));
+    // The range selector exposes only 3M / 6M / 12M.
+    fireEvent.press(getByTestId('trends-view-dropdown'));
+    expect(getByTestId('trends-view-breakdown').props.accessibilityState).toEqual({
+      selected: true,
+    });
+    expect(getByTestId('trends-view-vitality').props.accessibilityState).toEqual({
+      selected: false,
+    });
 
-    const testosteroneChart = getByTestId('tracking-line-chart-levels');
+    fireEvent.press(getByTestId('trends-range-dropdown'));
+    expect(getByTestId('trends-range-3m')).toBeTruthy();
+    expect(getByTestId('trends-range-6m')).toBeTruthy();
+    expect(getByTestId('trends-range-year')).toBeTruthy();
+    expect(queryByTestId('trends-range-week')).toBeNull();
+    expect(getByTestId('trends-range-span-label').props.children).toMatch(
+      /^[A-Z][a-z]{2} \d{4} – [A-Z][a-z]{2} \d{4}$/,
+    );
+    fireEvent.press(getByTestId('trends-range-3m'));
 
-    expect(testosteroneChart.props.data).toHaveLength(7);
-    expect(testosteroneChart.props.initialSpacing).toBe(10);
-    expect(testosteroneChart.props.mostNegativeValue).toBe(0);
-    expect(testosteroneChart.props.secondaryData).toBeUndefined();
-    expect(testosteroneChart.props.secondaryYAxis).toBeUndefined();
-    expect(testosteroneChart.props.maxValue).toBeGreaterThan(100);
+    const quarterChart = getByTestId('tracking-line-chart-breakdown');
+    expect(quarterChart.props.dataSet[0].data).toHaveLength(3);
+  });
 
-    fireEvent.press(getByTestId('tracking-level-metric-dropdown'));
-    fireEvent.press(getByTestId('tracking-level-metric-estradiolLevel'));
+  it('switches to vitality score over time and hides latest assessment', () => {
+    const latest = createVitalityLog(0, 8);
+    const comparison = createVitalityLog(95, 4);
+    const middle = createVitalityLog(35, 6);
+    const { getByTestId, queryByText } = render(
+      <TrackingOverview
+        logs={[latest, comparison, middle]}
+        onEditDoseLog={jest.fn()}
+        onOpenFullDoseFlow={jest.fn()}
+        onOpenFullVitalityFlow={jest.fn()}
+        preferences={defaultPreferences}
+        variant="trends"
+      />,
+    );
 
-    const estradiolChart = getByTestId('tracking-line-chart-levels');
+    fireEvent.press(getByTestId('trends-view-dropdown'));
+    expect(getByTestId('trends-view-breakdown')).toBeTruthy();
+    expect(getByTestId('trends-view-vitality')).toBeTruthy();
+    fireEvent.press(getByTestId('trends-view-vitality'));
 
-    expect(estradiolChart.props.data).toHaveLength(7);
-    expect(estradiolChart.props.secondaryData).toBeUndefined();
-    expect(estradiolChart.props.maxValue).toBeLessThan(200);
+    expect(queryByText('Latest Assessment')).toBeNull();
+    expect(getByTestId('tracking-area-chart-vitality')).toBeTruthy();
+    expect(getByTestId('trends-vitality-assessment-count').props.children).toBe(3);
+    expect(getByTestId('trends-vitality-span-label').props.children).toMatch(
+      /^[A-Z][a-z]{2} \d{4} – [A-Z][a-z]{2} \d{4}$/,
+    );
+    expect(getByTestId('trends-vitality-90d-delta').props.children).toBe('+40');
+
+    const vitalityChart = getByTestId('tracking-area-chart-vitality');
+    expect(vitalityChart.props.areaChart).toBe(true);
+    expect(vitalityChart.props.color).toBe('#16A34A');
+    expect(vitalityChart.props.startFillColor).toBe('#BBF7D0');
+    expect(vitalityChart.props.endFillColor).toBe('#DCFCE7');
+    expect(vitalityChart.props.startOpacity).toBe(0.28);
+    expect(vitalityChart.props.endOpacity).toBe(0.03);
+    expect(vitalityChart.props.curved).toBe(false);
+    expect(vitalityChart.props.data).toHaveLength(12);
+  });
+
+  it('builds vitality timeline insights with trajectory, signal strength, and balance', () => {
+    const baseDate = dayjs('2026-07-15T12:00:00.000Z');
+    const logs = [
+      createLog({
+        dateTaken: '2026-07-10T12:00:00.000Z',
+        logType: 'vitality',
+        erectionStrength: 8,
+        morningErections: 8,
+        libido: 7,
+        sexualThoughts: 7,
+        energyLevels: 7,
+        moodStability: 7,
+        concentrationSharpness: 7,
+        strengthEndurance: 4,
+        bodyComposition: 5,
+        sleepQuality: 4,
+      }),
+      createLog({
+        dateTaken: '2026-06-10T12:00:00.000Z',
+        logType: 'vitality',
+        erectionStrength: 7,
+        morningErections: 7,
+        libido: 7,
+        sexualThoughts: 7,
+        energyLevels: 7,
+        moodStability: 7,
+        concentrationSharpness: 7,
+        strengthEndurance: 7,
+        bodyComposition: 7,
+        sleepQuality: 7,
+      }),
+      createLog({
+        dateTaken: '2026-05-12T12:00:00.000Z',
+        logType: 'vitality',
+        erectionStrength: 6,
+        morningErections: 6,
+        libido: 6,
+        sexualThoughts: 6,
+        energyLevels: 6,
+        moodStability: 6,
+        concentrationSharpness: 6,
+        strengthEndurance: 6,
+        bodyComposition: 6,
+        sleepQuality: 6,
+      }),
+      createLog({
+        dateTaken: '2026-04-16T12:00:00.000Z',
+        logType: 'vitality',
+        erectionStrength: 5,
+        morningErections: 5,
+        libido: 5,
+        sexualThoughts: 5,
+        energyLevels: 5,
+        moodStability: 5,
+        concentrationSharpness: 5,
+        strengthEndurance: 5,
+        bodyComposition: 5,
+        sleepQuality: 5,
+      }),
+    ];
+
+    const timelineData = buildVitalityAssessmentTimelineData(logs, 'year', baseDate);
+
+    expect(timelineData.trajectory.label).toBe('Improving');
+    expect(timelineData.trajectory.detail).toBe('+14 pts vs last 90 days');
+    expect(timelineData.priorityArea.label).toBe('Physical Vitality');
+    expect(timelineData.priorityArea.detail).toBe('3 components below 6/10.');
+    expect(timelineData.signalStrength.label).toBe('Strong signal');
+    expect(timelineData.signalStrength.detail).toBe(
+      '4 completed assessments across 3 of 3 months.',
+    );
+    expect(timelineData.crossDomainConsistency.label).toBe('Uneven');
+    expect(timelineData.crossDomainConsistency.detail).toBe(
+      '3.2-point spread across domains.',
+    );
+    expect(timelineData.entries).toHaveLength(4);
+    expect(timelineData.entries[0]).toEqual(
+      expect.objectContaining({
+        score: 64,
+        deltaFromPrevious: -6,
+        bandLabel: 'Mildly depleted',
+      }),
+    );
+  });
+
+  it('renders the vitality assessment summary content for generic user guidance', () => {
+    const latestDate = dayjs().subtract(5, 'day').hour(12).toISOString();
+    const priorOneDate = dayjs().subtract(35, 'day').hour(12).toISOString();
+    const priorTwoDate = dayjs().subtract(64, 'day').hour(12).toISOString();
+    const priorThreeDate = dayjs().subtract(90, 'day').hour(12).toISOString();
+    const logs = [
+      createLog({
+        id: 'latest-vitality',
+        dateTaken: latestDate,
+        logType: 'vitality',
+        erectionStrength: 8,
+        morningErections: 8,
+        libido: 7,
+        sexualThoughts: 7,
+        energyLevels: 7,
+        moodStability: 7,
+        concentrationSharpness: 7,
+        strengthEndurance: 4,
+        bodyComposition: 5,
+        sleepQuality: 4,
+      }),
+      createLog({
+        id: 'prior-1',
+        dateTaken: priorOneDate,
+        logType: 'vitality',
+        erectionStrength: 7,
+        morningErections: 7,
+        libido: 7,
+        sexualThoughts: 7,
+        energyLevels: 7,
+        moodStability: 7,
+        concentrationSharpness: 7,
+        strengthEndurance: 7,
+        bodyComposition: 7,
+        sleepQuality: 7,
+      }),
+      createLog({
+        id: 'prior-2',
+        dateTaken: priorTwoDate,
+        logType: 'vitality',
+        erectionStrength: 6,
+        morningErections: 6,
+        libido: 6,
+        sexualThoughts: 6,
+        energyLevels: 6,
+        moodStability: 6,
+        concentrationSharpness: 6,
+        strengthEndurance: 6,
+        bodyComposition: 6,
+        sleepQuality: 6,
+      }),
+      createLog({
+        id: 'prior-3',
+        dateTaken: priorThreeDate,
+        logType: 'vitality',
+        erectionStrength: 5,
+        morningErections: 5,
+        libido: 5,
+        sexualThoughts: 5,
+        energyLevels: 5,
+        moodStability: 5,
+        concentrationSharpness: 5,
+        strengthEndurance: 5,
+        bodyComposition: 5,
+        sleepQuality: 5,
+      }),
+    ];
+    const { getByTestId, queryByTestId } = render(
+      <VitalityAssessmentSummaryContent
+        logs={logs}
+        range="year"
+        testIDPrefix="assessment-summary"
+      />,
+    );
+
+    expect(getByTestId('assessment-summary-trajectory-label').props.children).toBe(
+      'Improving',
+    );
+    expect(getByTestId('assessment-summary-priority-label').props.children).toBe(
+      'Physical Vitality',
+    );
+    expect(getByTestId('assessment-summary-signal-label').props.children).toBe(
+      'Strong signal',
+    );
+    expect(getByTestId('assessment-summary-signal-detail').props.children).toBe(
+      '4 completed assessments across 3 of 3 months.',
+    );
+    expect(queryByTestId('assessment-summary-balance-label')).toBeNull();
+  });
+
+  it('opens the assessment summary route from vitality view with the selected range', () => {
+    const onOpenAssessmentSummary = jest.fn();
+    const { getByTestId } = render(
+      <TrackingOverview
+        logs={[createVitalityLog(0, 8), createVitalityLog(35, 6), createVitalityLog(95, 4)]}
+        onEditDoseLog={jest.fn()}
+        onOpenAssessmentSummary={onOpenAssessmentSummary}
+        onOpenFullDoseFlow={jest.fn()}
+        onOpenFullVitalityFlow={jest.fn()}
+        preferences={defaultPreferences}
+        variant="trends"
+      />,
+    );
+
+    fireEvent.press(getByTestId('trends-view-dropdown'));
+    fireEvent.press(getByTestId('trends-view-vitality'));
+    fireEvent.press(getByTestId('trends-range-dropdown'));
+    fireEvent.press(getByTestId('trends-range-6m'));
+    fireEvent.press(getByTestId('trends-vitality-summary-button'));
+
+    expect(onOpenAssessmentSummary).toHaveBeenCalledWith('6m');
+  });
+
+  it('shows the latest assessment with domain bars and can filter before picking an older one', () => {
+    const latest = createVitalityLogAt('2026-07-15T12:00:00.000Z', 8);
+    const recent = createVitalityLogAt('2026-06-12T12:00:00.000Z', 6);
+    const older = createVitalityLogAt('2025-12-07T12:00:00.000Z', 4);
+    const { getAllByText, getByTestId, getByText, queryByTestId, queryByText } = render(
+      <TrackingOverview
+        logs={[latest, recent, older]}
+        onEditDoseLog={jest.fn()}
+        onOpenFullDoseFlow={jest.fn()}
+        onOpenFullVitalityFlow={jest.fn()}
+        preferences={defaultPreferences}
+        variant="trends"
+      />,
+    );
+
+    expect(getByText('Latest Assessment')).toBeTruthy();
+    expect(getByText(dayjs(latest.dateTaken).format('MMM D, YYYY'))).toBeTruthy();
+    expect(getByTestId('trends-assessment-sexualVitalityScore-progress')).toBeTruthy();
+    expect(getByTestId('trends-assessment-mentalVitalityScore-progress')).toBeTruthy();
+    expect(getByTestId('trends-assessment-physicalVitalityScore-progress')).toBeTruthy();
+    expect(getByTestId('trends-assessment-sexualVitalityScore-delta-value').props.children).toBe(
+      '8',
+    );
+    expect(getByTestId('trends-assessment-mentalVitalityScore-delta-value').props.children).toBe(
+      '6',
+    );
+    expect(getByTestId('trends-assessment-physicalVitalityScore-delta-value').props.children).toBe(
+      '6',
+    );
+
+    fireEvent.press(getByTestId('trends-assessment-picker'));
+    expect(getByTestId('trends-assessment-filter-all')).toBeTruthy();
+    expect(getByTestId('trends-assessment-filter-3m')).toBeTruthy();
+    expect(getByTestId('trends-assessment-date-filter-month')).toBeTruthy();
+    expect(getByTestId('trends-assessment-date-filter-day')).toBeTruthy();
+    expect(getByTestId('trends-assessment-date-filter-year')).toBeTruthy();
+    expect(getByTestId(`trends-assessment-option-${older.id}`)).toBeTruthy();
+
+    fireEvent.press(getByTestId('trends-assessment-filter-3m'));
+    expect(getByTestId(`trends-assessment-option-${recent.id}`)).toBeTruthy();
+    expect(queryByTestId(`trends-assessment-option-${older.id}`)).toBeNull();
+
+    fireEvent.press(getByTestId('trends-assessment-filter-all'));
+    fireEvent.press(getByTestId('trends-assessment-date-filter-year'));
+    fireEvent.press(getByTestId('trends-assessment-date-option-year-2025'));
+    expect(getByTestId(`trends-assessment-option-${older.id}`)).toBeTruthy();
+    expect(queryByTestId(`trends-assessment-option-${latest.id}`)).toBeNull();
+
+    fireEvent.press(getByTestId('trends-assessment-date-filter-year'));
+    fireEvent.press(getByTestId('trends-assessment-date-option-year-any'));
+    fireEvent.press(getByTestId('trends-assessment-date-filter-month'));
+    fireEvent.press(getByTestId('trends-assessment-date-option-month-11'));
+    expect(getByTestId(`trends-assessment-option-${older.id}`)).toBeTruthy();
+    expect(queryByTestId(`trends-assessment-option-${recent.id}`)).toBeNull();
+
+    fireEvent.press(getByTestId('trends-assessment-date-filter-day'));
+    fireEvent.press(getByTestId('trends-assessment-date-option-day-7'));
+    fireEvent.press(getByTestId(`trends-assessment-option-${older.id}`));
+
+    expect(getByText('Assessment')).toBeTruthy();
+    expect(getByText(dayjs(older.dateTaken).format('MMM D, YYYY'))).toBeTruthy();
+    expect(queryByTestId('trends-assessment-sexualVitalityScore-delta-value')).toBeNull();
+    expect(queryByTestId('trends-assessment-mentalVitalityScore-delta-value')).toBeNull();
   });
 
   it('builds vitality score, breakdown, and level trends with the requested aggregation', () => {
@@ -271,9 +604,9 @@ describe('Tracking Overview redesign', () => {
     expect(vitalityWeekSeries[0]?.label).toBe('Vitality Score');
     expect(vitalityWeekSeries[0]?.points).toHaveLength(7);
     expect(weekSeries).toHaveLength(3);
-    expect(weekSeries[0]?.label).toBe('Sexual Score');
-    expect(weekSeries[1]?.label).toBe('Mental Score');
-    expect(weekSeries[2]?.label).toBe('Physical Score');
+    expect(weekSeries[0]?.label).toBe('Sexual Vitality');
+    expect(weekSeries[1]?.label).toBe('Mental Vitality');
+    expect(weekSeries[2]?.label).toBe('Physical Vitality');
     expect(weekSeries[0]?.points).toHaveLength(7);
     expect(monthSeries[0]?.points.map((point) => point.label)).toEqual([
       'W1',
@@ -296,6 +629,97 @@ describe('Tracking Overview redesign', () => {
     expect(quarterSeries[1]?.points.map((point) => point.value)).toEqual([25, 31, 34]);
     expect(yearSeries[0]?.points).toHaveLength(12);
     expect(yearSeries[0]?.points.at(-1)?.value).toBe(720);
+  });
+
+  it('builds vitality score trend data with exact counts, 90-day delta, and shared range buckets', () => {
+    const baseDate = dayjs('2026-07-15T12:00:00.000Z');
+    const logs = [
+      createLog({
+        dateTaken: '2026-07-10T12:00:00.000Z',
+        logType: 'vitality',
+        erectionStrength: 8,
+        morningErections: 8,
+        libido: 8,
+        sexualThoughts: 8,
+        energyLevels: 8,
+        moodStability: 8,
+        strengthEndurance: 8,
+        concentrationSharpness: 8,
+        bodyComposition: 8,
+        sleepQuality: 8,
+      }),
+      createLog({
+        dateTaken: '2026-06-15T12:00:00.000Z',
+        logType: 'vitality',
+        erectionStrength: 7,
+        morningErections: 7,
+        libido: 7,
+        sexualThoughts: 7,
+        energyLevels: 7,
+        moodStability: 7,
+        strengthEndurance: 7,
+        concentrationSharpness: 7,
+        bodyComposition: 7,
+        sleepQuality: 7,
+      }),
+      createLog({
+        dateTaken: '2026-04-10T12:00:00.000Z',
+        logType: 'vitality',
+        erectionStrength: 6,
+        morningErections: 6,
+        libido: 6,
+        sexualThoughts: 6,
+        energyLevels: 6,
+        moodStability: 6,
+        strengthEndurance: 6,
+        concentrationSharpness: 6,
+        bodyComposition: 6,
+        sleepQuality: 6,
+      }),
+      createLog({
+        dateTaken: '2026-04-13T12:00:00.000Z',
+        logType: 'vitality',
+        erectionStrength: 5,
+        morningErections: 5,
+        libido: 5,
+        sexualThoughts: 5,
+        energyLevels: 5,
+        moodStability: 5,
+        strengthEndurance: 5,
+        concentrationSharpness: 5,
+        bodyComposition: 5,
+        sleepQuality: 5,
+      }),
+      createLog({
+        dateTaken: '2025-10-12T12:00:00.000Z',
+        logType: 'vitality',
+        erectionStrength: 4,
+        morningErections: 4,
+        libido: 4,
+        sexualThoughts: 4,
+        energyLevels: 4,
+        moodStability: 4,
+        strengthEndurance: 4,
+        concentrationSharpness: 4,
+        bodyComposition: 4,
+        sleepQuality: 4,
+      }),
+    ];
+
+    const quarterTrend = buildVitalityScoreTrendData(logs, '3m', baseDate);
+    const halfYearTrend = buildVitalityScoreTrendData(logs, '6m', baseDate);
+    const yearTrend = buildVitalityScoreTrendData(logs, 'year', baseDate);
+
+    expect(quarterTrend.series.points).toHaveLength(12);
+    expect(quarterTrend.assessmentCount).toBe(2);
+    expect(halfYearTrend.series.points).toHaveLength(6);
+    expect(halfYearTrend.assessmentCount).toBe(4);
+    expect(yearTrend.series.points).toHaveLength(12);
+    expect(yearTrend.assessmentCount).toBe(5);
+    expect(yearTrend.spanLabel).toBe('Aug 2025 – Jul 2026');
+    expect(getSharedRangeSpanLabel('year', baseDate)).toBe('Aug 2025 – Jul 2026');
+    expect(yearTrend.delta90Days).toBe(20);
+    expect(getVitalityScoreDeltaLast90Days(logs, baseDate)).toBe(20);
   });
 
   it('clamps negative trend values at zero', () => {
@@ -322,41 +746,23 @@ describe('Tracking Overview redesign', () => {
     expect(breakdownSeries[0]?.points.at(-1)?.value).toBe(0);
   });
 
-  it('explains single-check-in vitality score, breakdown, and empty levels data', () => {
+  it('explains single-check-in breakdown data', () => {
     const log = createVitalityLog(0, 7);
-    const { getByTestId, getByText, queryByText } = render(
+    const { getByText } = render(
       <TrackingOverview
         logs={[log]}
         onEditDoseLog={jest.fn()}
         onOpenFullDoseFlow={jest.fn()}
         onOpenFullVitalityFlow={jest.fn()}
         preferences={defaultPreferences}
+        variant="trends"
       />,
     );
 
     expect(
       getByText(
-        'Your latest vitality check-in is saved. Add another entry to start seeing a clearer total score trend.',
-      ),
-    ).toBeTruthy();
-    expect(
-      queryByText(
-        'Levels only use saved testosterone and estradiol readings. Vitality scores do not affect this tab.',
-      ),
-    ).toBeNull();
-
-    fireEvent.press(getByTestId('tracking-trend-view-breakdown'));
-
-    expect(
-      getByText(
         'Your latest vitality check-in is saved. Add another entry to start seeing a clearer category breakdown trend.',
       ),
-    ).toBeTruthy();
-
-    fireEvent.press(getByTestId('tracking-trend-view-levels'));
-
-    expect(
-      getByText('No testosterone readings yet for this range.'),
     ).toBeTruthy();
   });
 
@@ -440,68 +846,59 @@ describe('Tracking Overview redesign', () => {
     expect(getByPlaceholderText('950').props.value).toBe('');
   });
 
-  it('hides the hormone section when no hormone tracking is enabled', () => {
+  it('does not render the hormone section in tracking overview after moving it to Home', () => {
     const { queryByText } = render(
       <TrackingOverview
-        logs={[createVitalityLog(0, 7), createVitalityLog(1, 6), createVitalityLog(2, 8)]}
+        logs={[
+          createLog({
+            dateTaken: dayjs().subtract(1, 'day').toISOString(),
+            testosteroneLevel: 650,
+            hormoneTestType: 'Total',
+            hormoneUnit: 'ng/dL',
+          }),
+        ]}
         onEditDoseLog={jest.fn()}
         onOpenFullDoseFlow={jest.fn()}
         onOpenFullVitalityFlow={jest.fn()}
         preferences={defaultPreferences}
+        variant="logs"
       />,
     );
 
     expect(queryByText('Hormone levels')).toBeNull();
+    expect(queryByText('Last Total Testosterone')).toBeNull();
   });
 
   it('renders the empty trends note and recent activity state', () => {
-    const { getByTestId, getByText } = render(
+    const trendsView = render(
       <TrackingOverview
         logs={[]}
         onEditDoseLog={jest.fn()}
         onOpenFullDoseFlow={jest.fn()}
         onOpenFullVitalityFlow={jest.fn()}
         preferences={defaultPreferences}
+        variant="trends"
       />,
     );
 
-    expect(getByText('No vitality score entries yet for this range.')).toBeTruthy();
+    expect(
+      trendsView.getByText('No vitality breakdown entries yet for this range.'),
+    ).toBeTruthy();
 
-    fireEvent.press(getByTestId('tracking-trend-view-breakdown'));
-
-    expect(getByText('No vitality breakdown entries yet for this range.')).toBeTruthy();
-    expect(getByText('Nothing logged yet')).toBeTruthy();
-  });
-
-  it('renders the hormone levels section as a centered recap without a dose edit action', () => {
-    const logs = [
-      createLog({
-        dateTaken: dayjs().subtract(1, 'day').toISOString(),
-        doseMg: 120,
-        formFactor: 'injection',
-        testosteroneLevel: 720,
-        referenceRangeLow: 300,
-        referenceRangeHigh: 1000,
-      }),
-    ];
-    const { getByText, queryByLabelText, queryByTestId, queryByText } = render(
+    const logsView = render(
       <TrackingOverview
-        logs={logs}
+        logs={[]}
         onEditDoseLog={jest.fn()}
         onOpenFullDoseFlow={jest.fn()}
         onOpenFullVitalityFlow={jest.fn()}
         preferences={defaultPreferences}
+        variant="logs"
       />,
     );
-
-    expect(getByText('Hormone levels')).toHaveStyle({ textAlign: 'center' });
-    expect(queryByText('+ Add reading')).toBeNull();
-    expect(queryByLabelText('Add hormone reading')).toBeNull();
-
-    fireEvent.press(getByText('Testosterone'));
-
-    expect(getByText('Hormone reading')).toBeTruthy();
-    expect(queryByTestId('activity-detail-edit-dose')).toBeNull();
+    expect(logsView.getByText('Nothing logged yet')).toBeTruthy();
+    expect(
+      logsView.queryByText('No vitality breakdown entries yet for this range.'),
+    ).toBeNull();
   });
 
   it('shows a dose summary in recent activity details and can route into editing', () => {
@@ -523,6 +920,7 @@ describe('Tracking Overview redesign', () => {
         onOpenFullDoseFlow={jest.fn()}
         onOpenFullVitalityFlow={jest.fn()}
         preferences={defaultPreferences}
+        variant="logs"
       />,
     );
 
@@ -531,14 +929,14 @@ describe('Tracking Overview redesign', () => {
     expect(getByText('Dose summary')).toBeTruthy();
     expect(getAllByText('Injection · 120 mL')).toHaveLength(2);
     expect(getByText('Method')).toBeTruthy();
-    expect(getByText('Dose')).toBeTruthy();
+    expect(getAllByText('Dose').length).toBeGreaterThan(0);
 
     fireEvent.press(getByTestId('activity-detail-edit-dose'));
 
     expect(onEditDoseLog).toHaveBeenCalledWith(expect.objectContaining({ id: log.id }));
   });
 
-  it('shows vitality score breakdown sections in a detail modal', () => {
+  it('shows the dashboard-style vitality summary in a detail modal', () => {
     const log = createVitalityLog(0, 7);
     const { getAllByText, getByTestId, getByText, queryByTestId } = render(
       <TrackingOverview
@@ -547,27 +945,20 @@ describe('Tracking Overview redesign', () => {
         onOpenFullDoseFlow={jest.fn()}
         onOpenFullVitalityFlow={jest.fn()}
         preferences={defaultPreferences}
+        variant="logs"
       />,
     );
 
     fireEvent.press(getByTestId(`recent-activity-row-${log.id}`));
 
     expect(getByText('Vitality check-in')).toBeTruthy();
-    expect(getByTestId('activity-detail-vitality-rings')).toBeTruthy();
-    expect(getAllByText('Sexual Score').length).toBeGreaterThan(0);
-    expect(getAllByText('Mental Score').length).toBeGreaterThan(0);
-    expect(getAllByText('Physical Score').length).toBeGreaterThan(0);
-    expect(getByText('Avg 7.0/10 · 4 metrics')).toBeTruthy();
-    expect(getAllByText('Avg 7.0/10 · 3 metrics')).toHaveLength(2);
-    expect(queryByTestId('activity-detail-vitality-row-erectionStrength')).toBeNull();
-
-    fireEvent.press(
-      getByTestId('activity-detail-vitality-section-sexual-health'),
-    );
-
-    expect(getByTestId('activity-detail-vitality-row-erectionStrength')).toBeTruthy();
-    expect(getAllByText('Sexual Score').length).toBeGreaterThan(1);
-    expect(getByText('Erection Strength')).toBeTruthy();
-    expect(getByText(/Hard and Lasting/i)).toBeTruthy();
+    expect(getByTestId('vitality-hero-rings')).toBeTruthy();
+    expect(getByTestId('vitality-hero-share')).toBeTruthy();
+    expect(getByTestId('vitality-hero-page-overview-bars')).toBeTruthy();
+    expect(getAllByText('Sexual Vitality').length).toBeGreaterThan(0);
+    expect(getAllByText('Mental Vitality').length).toBeGreaterThan(0);
+    expect(getAllByText('Physical Vitality').length).toBeGreaterThan(0);
+    expect(getAllByText('Erection Strength').length).toBeGreaterThan(0);
+    expect(queryByTestId('vitality-hero-update')).toBeNull();
   });
 });

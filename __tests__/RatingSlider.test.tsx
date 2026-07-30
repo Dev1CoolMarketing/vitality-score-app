@@ -22,10 +22,16 @@ const buildResponderEvent = ({
       {
         currentPageX: currentX,
         currentPageY: 0,
+        // PanResponder's centroid math only counts touches whose timestamps
+        // moved past its high-water mark; without these, gestureState.dx
+        // stays 0 and the delta-anchored drag can't advance.
+        currentTimeStamp: timestamp,
         previousPageX: previousX,
         previousPageY: 0,
+        previousTimeStamp: Math.max(0, timestamp - 1),
         startPageX: startX,
         startPageY: 0,
+        startTimeStamp: 0,
         touchActive: true,
       },
     ],

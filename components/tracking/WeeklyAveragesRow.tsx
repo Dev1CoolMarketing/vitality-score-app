@@ -1,7 +1,8 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Minus, TrendingDown, TrendingUp } from 'lucide-react-native';
 
-import { brandPalette } from '@tshots/design-system';
+import { darkPalette, lightPalette, type AppPalette } from '@/lib/theme/appTheme';
+import { useAppTheme } from '@/hooks/useAppTheme';
 
 import type { WeeklyAverageCard } from '@/lib/trackingOverview';
 
@@ -31,6 +32,10 @@ export default function WeeklyAverageRow({
   cards,
   title = 'Weekly averages',
 }: WeeklyAveragesRowProps) {
+  const { palette: themePalette, resolvedTheme } = useAppTheme();
+  // Render-time sync: see the module bindings at the end of the file.
+  palette = themePalette;
+  styles = themedStyles[resolvedTheme];
   const useEvenLayout = cards.length <= 3;
 
   const renderCard = (card: WeeklyAverageCard) => {
@@ -80,12 +85,13 @@ export default function WeeklyAverageRow({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (palette: AppPalette) =>
+  StyleSheet.create({
   section: {
     gap: 12,
   },
   title: {
-    color: brandPalette.text,
+    color: palette.text,
     fontSize: 19,
     fontWeight: '800',
   },
@@ -101,8 +107,8 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: brandPalette.border,
-    backgroundColor: brandPalette.surface,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
     paddingHorizontal: 10,
     paddingVertical: 14,
     gap: 8,
@@ -115,7 +121,7 @@ const styles = StyleSheet.create({
     width: 112,
   },
   cardLabel: {
-    color: brandPalette.textMuted,
+    color: palette.textMuted,
     fontSize: 12,
     fontWeight: '700',
     lineHeight: 16,
@@ -123,7 +129,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   cardValue: {
-    color: brandPalette.text,
+    color: palette.text,
     fontSize: 20,
     fontWeight: '800',
     textAlign: 'center',
@@ -135,8 +141,20 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   cardMetaLabel: {
-    color: brandPalette.textMuted,
+    color: palette.textMuted,
     fontSize: 13,
     fontWeight: '700',
   },
 });
+
+const themedStyles = {
+  light: createStyles(lightPalette),
+  dark: createStyles(darkPalette),
+} as const;
+
+// Module-private helpers render only beneath the default export, which
+// subscribes to the theme and syncs these bindings at render time.
+// eslint-disable-next-line prefer-const
+let palette: AppPalette = darkPalette;
+// eslint-disable-next-line prefer-const
+let styles = themedStyles.dark;

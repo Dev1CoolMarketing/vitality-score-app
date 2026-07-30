@@ -2,7 +2,10 @@ import { useMemo } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 
 import { useAppTheme } from '@/hooks/useAppTheme';
-import { useDiscreteSliderController } from '@/hooks/useDiscreteSliderController';
+import {
+  sliderTrackWebStyle,
+  useDiscreteSliderController,
+} from '@/hooks/useDiscreteSliderController';
 import { DISCRETE_SLIDER_TUNING } from '@/lib/discreteSlider';
 import type { AppPalette } from '@/lib/theme/appTheme';
 
@@ -108,7 +111,7 @@ export default function TrackingSliderField({
 
       <View
         onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
-        style={styles.sliderTrack}
+        style={[styles.sliderTrack, sliderTrackWebStyle]}
         {...panHandlers}
       >
         <View pointerEvents="none" style={styles.sliderRail}>
@@ -226,7 +229,7 @@ const createStyles = (palette: AppPalette) =>
       textAlign: 'center',
     },
     errorText: {
-      color: palette.danger,
+      color: palette.dangerText,
       fontSize: 13,
       lineHeight: 18,
     },

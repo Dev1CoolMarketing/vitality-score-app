@@ -1,7 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Brain, Heart, Moon, Zap } from 'lucide-react-native';
 
-import { brandPalette } from '@tshots/design-system';
+import { darkPalette, lightPalette, type AppPalette } from '@/lib/theme/appTheme';
+import { useAppTheme } from '@/hooks/useAppTheme';
 
 import MetricRow from '@/components/vitality/MetricRow';
 import type { VitalityCategory } from '@/components/vitality/config';
@@ -43,6 +44,10 @@ export default function CategoryColumn({
   onResetCategory,
   values,
 }: CategoryColumnProps) {
+  const { palette: themePalette, resolvedTheme } = useAppTheme();
+  // Render-time sync: see the module bindings at the end of the file.
+  palette = themePalette;
+  styles = themedStyles[resolvedTheme];
   const canReset = category.metricOrder.some((metricId) => values[metricId] !== null);
 
   return (
@@ -90,12 +95,13 @@ export default function CategoryColumn({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (palette: AppPalette) =>
+  StyleSheet.create({
   card: {
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: brandPalette.border,
-    backgroundColor: brandPalette.surface,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
     padding: 16,
     gap: 16,
   },
@@ -119,7 +125,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   title: {
-    color: brandPalette.text,
+    color: palette.text,
     fontSize: 18,
     fontWeight: '800',
     flex: 1,
@@ -129,14 +135,14 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: brandPalette.border,
-    backgroundColor: brandPalette.surface,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
   },
   resetButtonDisabled: {
     opacity: 0.45,
   },
   resetButtonLabel: {
-    color: brandPalette.textMuted,
+    color: palette.textMuted,
     fontSize: 13,
     fontWeight: '700',
   },
@@ -144,3 +150,15 @@ const styles = StyleSheet.create({
     gap: 16,
   },
 });
+
+const themedStyles = {
+  light: createStyles(lightPalette),
+  dark: createStyles(darkPalette),
+} as const;
+
+// Module-private helpers render only beneath the default export, which
+// subscribes to the theme and syncs these bindings at render time.
+// eslint-disable-next-line prefer-const
+let palette: AppPalette = darkPalette;
+// eslint-disable-next-line prefer-const
+let styles = themedStyles.dark;

@@ -11,8 +11,14 @@ import {
 } from 'react-native';
 import { Info } from 'lucide-react-native';
 
-import { useDiscreteSliderController } from '@/hooks/useDiscreteSliderController';
+import {
+  sliderTrackWebStyle,
+  useDiscreteSliderController,
+} from '@/hooks/useDiscreteSliderController';
 import { DISCRETE_SLIDER_TUNING } from '@/lib/discreteSlider';
+import { darkPalette, lightPalette, type AppPalette } from '@/lib/theme/appTheme';
+import { useAppTheme } from '@/hooks/useAppTheme';
+
 
 type RatingSliderProps = {
   description?: string;
@@ -76,6 +82,10 @@ export default function RatingSlider({
   valueLabel,
   visualSize = 'default',
 }: RatingSliderProps) {
+  const { palette: themePalette, resolvedTheme } = useAppTheme();
+  // Render-time sync: see the module bindings at the end of the file.
+  palette = themePalette;
+  styles = themedStyles[resolvedTheme];
   const displayValue =
     valueLabel ?? (value === null ? 'Not set' : `${value}/${max}`);
   const midFooterLabel = midLabel ?? '';
@@ -254,8 +264,17 @@ export default function RatingSlider({
               : 'ArrowLeft',
           )
         }
+        {...({
+          // Web-only prop, absent from RN's View typings.
+          onKeyDown: (event: any) =>
+            handleSliderKeyDown(event?.nativeEvent?.key ?? event?.key ?? ''),
+        } as object)}
         onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
-        style={[styles.sliderTrack, isLargeSlider && styles.sliderTrackLarge]}
+        style={[
+          styles.sliderTrack,
+          isLargeSlider && styles.sliderTrackLarge,
+          sliderTrackWebStyle,
+        ]}
         testID={testID}
         {...panHandlers}
         {...(keyboardAccessibilityProps as any)}
@@ -380,15 +399,16 @@ export default function RatingSlider({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (palette: AppPalette) =>
+  StyleSheet.create({
   sliderBlock: {
     gap: 12,
   },
   sliderBlockError: {
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#D8B7AE',
-    backgroundColor: '#F4E7E1',
+    borderColor: '#FCA5A5',
+    backgroundColor: 'rgba(220, 38, 38, 0.12)',
     padding: 12,
   },
   sliderHeader: {
@@ -409,7 +429,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   fieldLabel: {
-    color: '#0F140E',
+    color: palette.text,
     fontSize: 15,
     fontWeight: '700',
   },
@@ -417,7 +437,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   labelSubtle: {
-    color: '#5F695C',
+    color: palette.textMuted,
     fontSize: 13,
     fontWeight: '600',
   },
@@ -431,8 +451,8 @@ const styles = StyleSheet.create({
     height: 28,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#D7D1C2',
-    backgroundColor: '#fff',
+    borderColor: palette.border,
+    backgroundColor: palette.backgroundElevated,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -441,16 +461,16 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#D7D1C2',
-    backgroundColor: '#fff',
+    borderColor: palette.border,
+    backgroundColor: palette.backgroundElevated,
   },
   clearLabel: {
-    color: '#5F695C',
+    color: palette.textMuted,
     fontSize: 13,
     fontWeight: '700',
   },
   bodySubtle: {
-    color: '#5F695C',
+    color: palette.textMuted,
     fontSize: 14,
     lineHeight: 20,
   },
@@ -458,12 +478,12 @@ const styles = StyleSheet.create({
     gap: 10,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#D7D1C2',
-    backgroundColor: '#fff',
+    borderColor: palette.border,
+    backgroundColor: palette.backgroundElevated,
     padding: 14,
   },
   hintText: {
-    color: '#0F140E',
+    color: palette.text,
     fontSize: 13,
     lineHeight: 20,
   },
@@ -473,24 +493,24 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#D7D1C2',
-    backgroundColor: '#F2EEE3',
+    borderColor: palette.border,
+    backgroundColor: palette.surfaceInset,
   },
   hintCloseLabel: {
-    color: '#5F695C',
+    color: palette.textMuted,
     fontSize: 12,
     fontWeight: '700',
   },
   sliderValue: {
-    color: '#0F140E',
+    color: palette.text,
     fontSize: 13,
     fontWeight: '700',
   },
   sliderValueButton: {
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#D7D1C2',
-    backgroundColor: '#fff',
+    borderColor: palette.border,
+    backgroundColor: palette.backgroundElevated,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
@@ -503,7 +523,7 @@ const styles = StyleSheet.create({
   },
   sliderRail: {
     borderRadius: 999,
-    backgroundColor: '#D7D1C2',
+    backgroundColor: palette.border,
     position: 'relative',
     justifyContent: 'center',
   },
@@ -518,7 +538,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     borderRadius: 999,
     borderWidth: 3,
-    backgroundColor: '#fff',
+    backgroundColor: palette.backgroundElevated,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#0F140E',
@@ -533,7 +553,7 @@ const styles = StyleSheet.create({
   sliderThumbValue: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#0F140E',
+    color: palette.text,
     textAlign: 'center',
   },
   sliderThumbValueLarge: {
@@ -545,7 +565,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   sliderFootnote: {
-    color: '#5F695C',
+    color: palette.textMuted,
     fontSize: 12,
     fontWeight: '600',
     flex: 1,
@@ -562,7 +582,7 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
   fieldErrorText: {
-    color: '#8A3220',
+    color: palette.dangerText,
     fontSize: 13,
     lineHeight: 19,
   },
@@ -577,29 +597,31 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 360,
     borderRadius: 20,
-    backgroundColor: '#fff',
+    backgroundColor: palette.backgroundElevated,
     padding: 20,
     gap: 14,
+    borderWidth: 1,
+    borderColor: palette.border,
   },
   sectionTitle: {
-    color: '#0F140E',
+    color: palette.text,
     fontSize: 18,
     fontWeight: '800',
   },
   manualEntryInput: {
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#C9C2B1',
-    backgroundColor: '#fff',
+    borderColor: palette.border,
+    backgroundColor: palette.surfaceInset,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    color: '#0F140E',
+    color: palette.text,
     fontSize: 16,
     fontWeight: '600',
   },
   manualEntryInputError: {
-    borderColor: '#D8B7AE',
-    backgroundColor: '#F4E7E1',
+    borderColor: '#FCA5A5',
+    backgroundColor: 'rgba(220, 38, 38, 0.12)',
   },
   manualEntryActions: {
     flexDirection: 'row',
@@ -611,11 +633,11 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#D7D1C2',
-    backgroundColor: '#fff',
+    borderColor: palette.border,
+    backgroundColor: palette.backgroundElevated,
   },
   manualEntryButtonLabel: {
-    color: '#5F695C',
+    color: palette.textMuted,
     fontSize: 14,
     fontWeight: '700',
   },
@@ -631,3 +653,15 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 });
+
+const themedStyles = {
+  light: createStyles(lightPalette),
+  dark: createStyles(darkPalette),
+} as const;
+
+// Module-private helpers render only beneath the default export, which
+// subscribes to the theme and syncs these bindings at render time.
+// eslint-disable-next-line prefer-const
+let palette: AppPalette = darkPalette;
+// eslint-disable-next-line prefer-const
+let styles = themedStyles.dark;

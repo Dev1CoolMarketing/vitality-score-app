@@ -1,565 +1,475 @@
-import React from 'react';
-import { useFocusEffect } from '@react-navigation/native';
+import React, { useCallback, useMemo, useState } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import dayjs from 'dayjs';
+import { Activity, Calendar, TrendingUp } from 'lucide-react-native';
 import {
-  ActivityIndicator,
+  Image,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
 
 import { SectionContainer } from '@/components/SectionContainer';
-import QuickCheckInRow from '@/components/tracking/QuickCheckInRow';
-import VitalityRingSummary from '@/components/vitality/VitalityRingSummary';
+import VitalityScoreHero from '@/components/vitality/VitalityScoreHero';
+import { vitalityBarGradients } from '@/components/vitality/VitalityOverviewBars';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useAuth } from '@/hooks/useAuth';
 import { useLoginRedirect } from '@/hooks/useLoginRedirect';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
-import { type HormoneLog, hormoneLogsApi } from '@/lib/api/hormoneLogs';
+import { hormoneLogsApi } from '@/lib/api/hormoneLogs';
+import { HOME_TOP_WASH, setHomeScrollAtTop } from '@/lib/homeHeader';
 import type { AppPalette } from '@/lib/theme/appTheme';
+import { buildCompletedVitalityAssessments } from '@/lib/trackingOverview';
 import {
   buildEnergyScoresFromLog,
-  getVitalityBand,
   summarizeEnergyScores,
   summarizeVitalityCategoryScores,
 } from '@/lib/vitality';
+import { TRADEMARK_NAME } from '@/lib/branding';
 
-function dedupeLogs(logs: (HormoneLog | null | undefined)[]) {
-  const seen = new Set<string>();
-  const ordered: HormoneLog[] = [];
+const vitalityQuickActionLogo = require('../../assets/images/vitality-logo.png');
 
-  logs.forEach((log) => {
-    if (!log || seen.has(log.id)) return;
-    seen.add(log.id);
-    ordered.push(log);
+// Green icons on translucent green chips — blends with the cards.
+const QUICK_ACTION_ICON_COLOR = '#5E9E5E';
+const DASHBOARD_RING_GRADIENTS = {
+  sexualVitalityScore: vitalityBarGradients.sexualVitalityScore,
+  mentalVitalityScore: vitalityBarGradients.mentalVitalityScore,
+  physicalVitalityScore: vitalityBarGradients.physicalVitalityScore,
+} as const;
+const DASHBOARD_RING_MARKER_COLOR = 'rgba(255,255,255,0.74)';
+const DASHBOARD_RING_SIZE = 228;
+
+type QuickActionsRowProps = {
+  onLogEventPress: () => void;
+  onTrackPress: () => void;
+  onTrendsPress: () => void;
+  styles: ReturnType<typeof createStyles>;
+};
+
+const QuickActionsRow = ({
+  onLogEventPress,
+  onTrackPress,
+  onTrendsPress,
+  styles,
+}: QuickActionsRowProps) => (
+  <SectionContainer style={styles.topCtaSection} wide>
+    <View style={styles.quickActionsGrid}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Log event"
+        onPress={onLogEventPress}
+        style={styles.quickActionCard}
+      >
+        <View style={styles.quickActionIcon}>
+          <Calendar color={QUICK_ACTION_ICON_COLOR} size={22} />
+        </View>
+        <Text style={styles.quickActionLabel} numberOfLines={2}>
+          Log Event
+        </Text>
+      </Pressable>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Open tracking"
+        onPress={onTrackPress}
+        style={styles.quickActionCard}
+      >
+        <View style={styles.quickActionIcon}>
+          <Activity color={QUICK_ACTION_ICON_COLOR} size={22} />
+        </View>
+        <Text style={styles.quickActionLabel} numberOfLines={2}>
+          Track
+        </Text>
+      </Pressable>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Open trends"
+        onPress={onTrendsPress}
+        style={styles.quickActionCard}
+      >
+        <View style={styles.quickActionIcon}>
+          <TrendingUp color={QUICK_ACTION_ICON_COLOR} size={22} />
+        </View>
+        <Text style={styles.quickActionLabel} numberOfLines={1}>
+          Trends
+        </Text>
+      </Pressable>
+    </View>
+  </SectionContainer>
+);
+
+type LogEventChooserProps = {
+  visible: boolean;
+  isDesktop: boolean;
+  onClose: () => void;
+  onLogDose: () => void;
+  onLogVitality: () => void;
+  styles: ReturnType<typeof createStyles>;
+};
+
+// Centered modal on desktop, slide-up sheet on mobile.
+const LogEventChooser = ({
+  visible,
+  isDesktop,
+  onClose,
+  onLogDose,
+  onLogVitality,
+  styles,
+}: LogEventChooserProps) => (
+  <Modal
+    transparent
+    visible={visible}
+    animationType={isDesktop ? 'fade' : 'slide'}
+    onRequestClose={onClose}
+  >
+    <View
+      style={[
+        styles.logEventOverlay,
+        isDesktop ? styles.logEventOverlayCentered : styles.logEventOverlayBottom,
+      ]}
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Close log event menu"
+        onPress={onClose}
+        style={StyleSheet.absoluteFillObject}
+      />
+      <View
+        style={[
+          styles.logEventCard,
+          isDesktop ? styles.logEventCardModal : styles.logEventCardSheet,
+        ]}
+      >
+        <Text style={styles.logEventTitle}>Log Event</Text>
+        <Text style={styles.logEventSubtitle}>What would you like to log?</Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onLogDose}
+          style={styles.logEventOption}
+          testID="log-event-dose"
+        >
+          <View style={styles.logEventOptionIcon}>
+            <Calendar color={QUICK_ACTION_ICON_COLOR} size={20} />
+          </View>
+          <View style={styles.logEventOptionCopy}>
+            <Text style={styles.logEventOptionLabel}>Log Dose</Text>
+            <Text style={styles.logEventOptionHint}>
+              Record a testosterone dose
+            </Text>
+          </View>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onLogVitality}
+          style={styles.logEventOption}
+          testID="log-event-vitality"
+        >
+          <View style={styles.logEventOptionIcon}>
+            <Image
+              source={vitalityQuickActionLogo}
+              style={styles.logEventOptionLogo}
+              resizeMode="contain"
+              accessibilityIgnoresInvertColors
+            />
+          </View>
+          <View style={styles.logEventOptionCopy}>
+            <Text style={styles.logEventOptionLabel}>{`Log ${TRADEMARK_NAME}™`}</Text>
+            <Text style={styles.logEventOptionHint}>
+              10 quick symptom ratings
+            </Text>
+          </View>
+        </Pressable>
+      </View>
+    </View>
+  </Modal>
+);
+
+const HomeScreen = () => {
+  const { palette } = useAppTheme();
+  const styles = useMemo(() => createStyles(palette), [palette]);
+  const router = useRouter();
+  const { accessToken, status: authStatus } = useAuth();
+  const { pushLogin } = useLoginRedirect();
+  const { refreshing, onRefresh } = usePullToRefresh();
+  const { width: windowWidth } = useWindowDimensions();
+  const isDesktopLayout = windowWidth >= 768;
+  const [logEventOpen, setLogEventOpen] = useState(false);
+
+  const { data: homeVitalityLogs = [], isLoading: loadingHomeVitalityLogs } = useQuery({
+    queryKey: ['vitality-logs', accessToken],
+    enabled: authStatus === 'authenticated' && Boolean(accessToken),
+    // listMineAll, not a capped listMine: Trends and the assessment summary
+    // register the same query key with listMineAll, so a 365-row cap here just
+    // made the hero's row set depend on which screen filled the cache first.
+    // It also cut off the last completed assessment for anyone logging daily.
+    queryFn: () => hormoneLogsApi.listMineAll(accessToken as string),
   });
 
-  return ordered;
-}
-
-function resolveLatestScoredLog(logs: HormoneLog[]) {
-  return (
-    logs.find((log) => summarizeEnergyScores(buildEnergyScoresFromLog(log)).score !== null) ?? null
+  // Newest *completed* assessment, not newest vitality row. The daily check-in
+  // (hydration, sleep, stress) also saves `logType: 'vitality'` with no ratings,
+  // so picking the newest row dropped the hero back to its empty state the
+  // moment a user logged a glass of water. Same helper the Trends tab uses.
+  const latestVitalityLog = useMemo(
+    () => buildCompletedVitalityAssessments(homeVitalityLogs)[0]?.log ?? null,
+    [homeVitalityLogs],
   );
-}
-
-function describeLog(log: HormoneLog) {
-  const scoreSummary = summarizeEnergyScores(buildEnergyScoresFromLog(log));
-
-  if (scoreSummary.score !== null) {
-    return {
-      title: 'Vitality score',
-      value: `${scoreSummary.score}/100`,
-      tone: 'score' as const,
-    };
-  }
-
-  if (typeof log.doseMg === 'number') {
-    const doseLabel = `${log.doseMg} mg`;
-    const formFactorLabel = log.formFactor ? ` · ${log.formFactor}` : '';
-    return {
-      title: 'Dose log',
-      value: `${doseLabel}${formFactorLabel}`,
-      tone: 'dose' as const,
-    };
-  }
-
-  return {
-    title: log.logType === 'vitality' ? 'Vitality check-in' : 'Tracking log',
-    value: 'Saved',
-    tone: 'neutral' as const,
-  };
-}
-
-export default function HomeScreen() {
-  const router = useRouter();
-  const { palette } = useAppTheme();
-  const styles = React.useMemo(() => createStyles(palette), [palette]);
-  const { accessToken, status, user } = useAuth();
-  const { pushLogin } = useLoginRedirect();
-  const [loading, setLoading] = React.useState(true);
-  const [error, setError] = React.useState('');
-  const [latestLog, setLatestLog] = React.useState<HormoneLog | null>(null);
-  const [recentLogs, setRecentLogs] = React.useState<HormoneLog[]>([]);
-
-  const loadDashboard = React.useCallback(async () => {
-    if (status !== 'authenticated' || !accessToken) {
-      setLatestLog(null);
-      setRecentLogs([]);
-      setError('');
-      setLoading(false);
+  const latestVitalityEnergyScores = useMemo(
+    () => (latestVitalityLog ? buildEnergyScoresFromLog(latestVitalityLog) : null),
+    [latestVitalityLog],
+  );
+  const latestVitalitySummary = useMemo(
+    () =>
+      latestVitalityEnergyScores
+        ? summarizeEnergyScores(latestVitalityEnergyScores)
+        : null,
+    [latestVitalityEnergyScores],
+  );
+  const latestVitalityCategories = useMemo(
+    () =>
+      latestVitalityEnergyScores
+        ? summarizeVitalityCategoryScores(latestVitalityEnergyScores)
+        : [],
+    [latestVitalityEnergyScores],
+  );
+  const latestVitalitySavedAtLabel = useMemo(() => {
+    if (!latestVitalityLog) return null;
+    const savedAt = dayjs(latestVitalityLog.dateTaken);
+    return savedAt.isValid()
+      ? savedAt.format('MMM D, YYYY [at] h:mm A')
+      : 'Your latest check-in';
+  }, [latestVitalityLog]);
+  const handleStartVitalityPress = useCallback(() => {
+    if (authStatus === 'authenticated') {
+      router.push({
+        pathname: '/t-log',
+        params: { logType: 'vitality', start: 'assessment' },
+      });
       return;
     }
-
-    setLoading(true);
-    setError('');
-
-    try {
-      const [latest, recent] = await Promise.all([
-        hormoneLogsApi.latest(accessToken),
-        hormoneLogsApi.listMine(accessToken, { limit: 6 }),
-      ]);
-      setLatestLog(latest);
-      setRecentLogs(recent);
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'Unable to load your dashboard.');
-    } finally {
-      setLoading(false);
-    }
-  }, [accessToken, status]);
-
-  useFocusEffect(
-    React.useCallback(() => {
-      void loadDashboard();
-    }, [loadDashboard]),
-  );
-
-  const { refreshing, onRefresh } = usePullToRefresh({ extraRefresh: loadDashboard });
-
-  const timelineLogs = React.useMemo(
-    () => dedupeLogs([latestLog, ...recentLogs]),
-    [latestLog, recentLogs],
-  );
-  const activityLogs = React.useMemo(() => timelineLogs.slice(0, 4), [timelineLogs]);
-  const latestScoredLog = React.useMemo(() => resolveLatestScoredLog(timelineLogs), [timelineLogs]);
-  const latestEnergyScores = React.useMemo(
-    () => buildEnergyScoresFromLog(latestScoredLog),
-    [latestScoredLog],
-  );
-  const latestScoreSummary = React.useMemo(
-    () => summarizeEnergyScores(latestEnergyScores),
-    [latestEnergyScores],
-  );
-  const latestCategories = React.useMemo(
-    () => summarizeVitalityCategoryScores(latestEnergyScores),
-    [latestEnergyScores],
-  );
-  const latestBand =
-    latestScoreSummary.score !== null ? getVitalityBand(latestScoreSummary.score) : null;
-  const activityCount = timelineLogs.length;
-  const accountLabel =
-    user?.customerProfile?.name?.trim() ||
-    user?.customerProfile?.username ||
-    user?.email ||
-    'your account';
-
-  const openDoseCheckIn = React.useCallback(() => {
-    if (status !== 'authenticated') {
-      pushLogin();
-      return;
-    }
-    router.push({ pathname: '/t-log', params: { logType: 'monthly' } });
-  }, [pushLogin, router, status]);
-
-  const openVitalityCheckIn = React.useCallback(() => {
-    if (status !== 'authenticated') {
-      pushLogin();
-      return;
-    }
-    router.push({ pathname: '/t-log', params: { logType: 'vitality' } });
-  }, [pushLogin, router, status]);
-
-  const openTracking = React.useCallback(() => {
-    if (status !== 'authenticated') {
+    pushLogin();
+  }, [authStatus, pushLogin, router]);
+  const handleTrackPress = useCallback(() => {
+    if (authStatus !== 'authenticated') {
       pushLogin();
       return;
     }
     router.push('/t-log');
-  }, [pushLogin, router, status]);
-
-  if (status === 'loading') {
-    return (
-      <View style={styles.loadingState}>
-        <ActivityIndicator size="large" color={palette.accent} />
-      </View>
-    );
-  }
+  }, [authStatus, pushLogin, router]);
+  const handleTrendsPress = useCallback(() => {
+    if (authStatus !== 'authenticated') {
+      pushLogin();
+      return;
+    }
+    router.push('/trends');
+  }, [authStatus, pushLogin, router]);
+  // Lets the nav header blend into the hero gradient while the feed is at rest.
+  const handleHomeScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      setHomeScrollAtTop(event.nativeEvent.contentOffset.y <= 8);
+    },
+    [],
+  );
 
   return (
     <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-      refreshControl={
-        <RefreshControl
-          colors={[palette.accent]}
-          refreshing={refreshing}
-          onRefresh={onRefresh}
-          tintColor={palette.accent}
-        />
-      }
+      style={styles.safeArea}
+      contentContainerStyle={styles.container}
+      onScroll={handleHomeScroll}
+      scrollEventThrottle={16}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
-      <SectionContainer fullBleed maxWidth={980}>
-        <LinearGradient
-          colors={[palette.headerGradientStart, palette.headerGradientEnd]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.heroCard}
-        >
-          <Text style={styles.heroEyebrow}>Vitality Score Dashboard</Text>
-          <Text style={styles.heroTitle}>
-            {status === 'authenticated'
-              ? `Welcome back, ${accountLabel}.`
-              : 'Track energy, symptoms, and hormone progress.'}
-          </Text>
-          <Text style={styles.heroBody}>
-            {status === 'authenticated'
-              ? 'Keep dose logs, vitality check-ins, and score trends in one focused app.'
-              : 'This build keeps the Vitality Score tracking experience, stripped down to vitality, logging, settings, and legal screens.'}
-          </Text>
-          <View style={styles.heroActions}>
-            {status === 'authenticated' ? (
-              <>
-                <Pressable style={styles.heroPrimaryButton} onPress={openVitalityCheckIn}>
-                  <Text style={styles.heroPrimaryButtonLabel}>New vitality check-in</Text>
-                </Pressable>
-                <Pressable style={styles.heroSecondaryButton} onPress={openTracking}>
-                  <Text style={styles.heroSecondaryButtonLabel}>Open tracking</Text>
-                </Pressable>
-              </>
-            ) : (
-              <>
-                <Pressable style={styles.heroPrimaryButton} onPress={pushLogin}>
-                  <Text style={styles.heroPrimaryButtonLabel}>Sign in</Text>
-                </Pressable>
-                <Pressable
-                  style={styles.heroSecondaryButton}
-                  onPress={() => router.push('/(auth)/register')}
-                >
-                  <Text style={styles.heroSecondaryButtonLabel}>Create account</Text>
-                </Pressable>
-              </>
-            )}
-          </View>
-        </LinearGradient>
-      </SectionContainer>
-
-      <SectionContainer maxWidth={980}>
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Quick actions</Text>
-          <Text style={styles.sectionSubtitle}>Jump straight into the two tracking flows.</Text>
-        </View>
-        <QuickCheckInRow
-          onDosePress={openDoseCheckIn}
-          onVitalityPress={openVitalityCheckIn}
+      <LinearGradient
+        colors={[HOME_TOP_WASH, palette.homeGradientMid, palette.background]}
+        locations={[0, 0.55, 1]}
+        pointerEvents="none"
+        style={styles.topGradient}
+      />
+      <SectionContainer style={styles.vitalitySection} wide>
+        <VitalityScoreHero
+          authenticated={authStatus === 'authenticated'}
+          band={latestVitalitySummary?.band ?? null}
+          categories={latestVitalityCategories}
+          compactCategoryGradients={DASHBOARD_RING_GRADIENTS}
+          compactOverallRingTipColor={DASHBOARD_RING_MARKER_COLOR}
+          compactRingSize={DASHBOARD_RING_SIZE}
+          energyScores={latestVitalityEnergyScores}
+          flat
+          loading={authStatus === 'authenticated' && loadingHomeVitalityLogs}
+          onStartTracking={handleStartVitalityPress}
+          savedAtLabel={latestVitalitySavedAtLabel}
+          score={latestVitalitySummary?.score ?? null}
+          showEmptyDescription={false}
+          showHeaderRow={false}
         />
       </SectionContainer>
 
-      <SectionContainer maxWidth={980}>
-        <View style={styles.summaryCard}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Latest score</Text>
-            <Text style={styles.sectionSubtitle}>
-              {latestScoredLog
-                ? `Captured ${dayjs(latestScoredLog.dateTaken).format('MMM D, YYYY')}`
-                : 'Complete a vitality check-in to populate the dashboard.'}
-            </Text>
-          </View>
+      <QuickActionsRow
+        onLogEventPress={() => setLogEventOpen(true)}
+        onTrackPress={handleTrackPress}
+        onTrendsPress={handleTrendsPress}
+        styles={styles}
+      />
 
-          {status !== 'authenticated' ? (
-            <View style={styles.emptyState}>
-              <Text style={styles.emptyTitle}>Sign in to save your score history.</Text>
-              <Text style={styles.emptyBody}>
-                Your vitality dashboard is tied to your account so you can track trends over time.
-              </Text>
-            </View>
-          ) : loading ? (
-            <View style={styles.loadingCard}>
-              <ActivityIndicator size="small" color={palette.accent} />
-              <Text style={styles.loadingLabel}>Loading score history…</Text>
-            </View>
-          ) : latestScoreSummary.score !== null ? (
-            <>
-              <VitalityRingSummary
-                caption={latestBand?.label ?? 'Vitality summary'}
-                categories={latestCategories}
-                centerFill={palette.backgroundElevated}
-                score={latestScoreSummary.score}
-                size={206}
-              />
-              <View style={styles.metricsRow}>
-                <View style={styles.metricCard}>
-                  <Text style={styles.metricLabel}>Band</Text>
-                  <Text style={[styles.metricValue, latestBand ? { color: latestBand.color } : null]}>
-                    {latestBand?.rangeLabel ?? '—'}
-                  </Text>
-                </View>
-                <View style={styles.metricCard}>
-                  <Text style={styles.metricLabel}>Rated</Text>
-                  <Text style={styles.metricValue}>{latestScoreSummary.label}</Text>
-                </View>
-                <View style={styles.metricCard}>
-                  <Text style={styles.metricLabel}>Activity logs</Text>
-                  <Text style={styles.metricValue}>{activityCount}</Text>
-                </View>
-              </View>
-            </>
-          ) : (
-            <View style={styles.emptyState}>
-              <Text style={styles.emptyTitle}>No completed vitality score yet.</Text>
-              <Text style={styles.emptyBody}>
-                Your dose logs are still here, but the full 10-point vitality check-in is what unlocks the score rings and category recap.
-              </Text>
-            </View>
-          )}
-
-          {error ? <Text style={styles.errorText}>{error}</Text> : null}
-        </View>
-      </SectionContainer>
-
-      <SectionContainer maxWidth={980}>
-        <View style={styles.activityCard}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Recent activity</Text>
-            <Text style={styles.sectionSubtitle}>The latest saved entries from your tracking history.</Text>
-          </View>
-          {status !== 'authenticated' ? (
-            <Text style={styles.activityEmpty}>Sign in to view recent logs.</Text>
-          ) : activityLogs.length === 0 && !loading ? (
-            <Text style={styles.activityEmpty}>No logs saved yet.</Text>
-          ) : (
-            activityLogs.map((log) => {
-              const detail = describeLog(log);
-              return (
-                <View key={log.id} style={styles.activityRow}>
-                  <View style={styles.activityCopy}>
-                    <Text style={styles.activityTitle}>{detail.title}</Text>
-                    <Text style={styles.activityDate}>
-                      {dayjs(log.dateTaken).format('MMM D, YYYY · h:mm A')}
-                    </Text>
-                  </View>
-                  <Text
-                    style={[
-                      styles.activityValue,
-                      detail.tone === 'score'
-                        ? styles.activityValueScore
-                        : detail.tone === 'dose'
-                          ? styles.activityValueDose
-                          : null,
-                    ]}
-                  >
-                    {detail.value}
-                  </Text>
-                </View>
-              );
-            })
-          )}
-        </View>
-      </SectionContainer>
+      <LogEventChooser
+        visible={logEventOpen}
+        isDesktop={isDesktopLayout}
+        onClose={() => setLogEventOpen(false)}
+        onLogDose={() => {
+          setLogEventOpen(false);
+          if (authStatus !== 'authenticated') {
+            pushLogin();
+            return;
+          }
+          router.push({ pathname: '/t-log', params: { logType: 'monthly' } });
+        }}
+        onLogVitality={() => {
+          setLogEventOpen(false);
+          handleStartVitalityPress();
+        }}
+        styles={styles}
+      />
     </ScrollView>
   );
-}
+};
+
+export default HomeScreen;
 
 const createStyles = (palette: AppPalette) =>
   StyleSheet.create({
+    safeArea: {
+      flex: 1,
+      backgroundColor: palette.background,
+    },
     container: {
-      flex: 1,
-      backgroundColor: palette.background,
+      paddingBottom: 64,
+      alignItems: 'center',
+      gap: 16,
     },
-    content: {
+    topGradient: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      height: 420,
+    },
+    vitalitySection: {
+      marginTop: 12,
+    },
+    topCtaSection: {
+      marginTop: 4,
+    },
+    quickActionsGrid: {
+      width: '100%',
+      flexDirection: 'row',
+      gap: 12,
+    },
+    quickActionCard: {
+      flex: 1,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.backgroundElevated,
       paddingHorizontal: 12,
-      paddingTop: 16,
+      paddingVertical: 14,
+      alignItems: 'center',
+      gap: 10,
+      minHeight: 96,
+    },
+    quickActionIcon: {
+      width: 44,
+      height: 44,
+      borderRadius: 14,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: 'rgba(94, 158, 94, 0.14)',
+    },
+    quickActionLabel: {
+      color: palette.text,
+      fontSize: 14,
+      fontWeight: '700',
+      textAlign: 'center',
+    },
+    logEventOverlay: {
+      flex: 1,
+      backgroundColor: palette.overlay,
+    },
+    logEventOverlayCentered: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: 24,
+    },
+    logEventOverlayBottom: {
+      justifyContent: 'flex-end',
+    },
+    logEventCard: {
+      backgroundColor: palette.backgroundElevated,
+      padding: 20,
+      gap: 12,
+    },
+    logEventCardModal: {
+      width: '100%',
+      maxWidth: 420,
+      borderRadius: 24,
+    },
+    logEventCardSheet: {
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
       paddingBottom: 28,
-      gap: 16,
     },
-    loadingState: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: palette.background,
-    },
-    heroCard: {
-      borderRadius: 28,
-      paddingHorizontal: 22,
-      paddingVertical: 24,
-      gap: 12,
-    },
-    heroEyebrow: {
-      color: '#D5E4C0',
-      fontSize: 12,
-      fontWeight: '800',
-      letterSpacing: 1.2,
-      textTransform: 'uppercase',
-    },
-    heroTitle: {
-      color: '#FFFFFF',
-      fontSize: 28,
-      lineHeight: 34,
-      fontWeight: '800',
-    },
-    heroBody: {
-      color: '#F2EEE3',
-      fontSize: 15,
-      lineHeight: 22,
-      maxWidth: 680,
-    },
-    heroActions: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 10,
-      paddingTop: 4,
-    },
-    heroPrimaryButton: {
-      minHeight: 46,
-      borderRadius: 14,
-      backgroundColor: '#FFFFFF',
-      paddingHorizontal: 18,
-      paddingVertical: 12,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    heroPrimaryButtonLabel: {
-      color: palette.headerGradientStart,
-      fontSize: 15,
-      fontWeight: '800',
-    },
-    heroSecondaryButton: {
-      minHeight: 46,
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: 'rgba(255,255,255,0.22)',
-      backgroundColor: 'rgba(255,255,255,0.10)',
-      paddingHorizontal: 18,
-      paddingVertical: 12,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    heroSecondaryButtonLabel: {
-      color: '#FFFFFF',
-      fontSize: 15,
-      fontWeight: '700',
-    },
-    sectionHeader: {
-      gap: 4,
-      marginBottom: 12,
-    },
-    sectionTitle: {
+    logEventTitle: {
       color: palette.text,
-      fontSize: 21,
+      fontSize: 20,
       fontWeight: '800',
     },
-    sectionSubtitle: {
+    logEventSubtitle: {
       color: palette.textMuted,
       fontSize: 14,
-      lineHeight: 20,
+      marginTop: -6,
     },
-    summaryCard: {
-      borderRadius: 24,
+    logEventOption: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      borderRadius: 16,
       borderWidth: 1,
       borderColor: palette.border,
-      backgroundColor: palette.backgroundElevated,
-      padding: 20,
-      gap: 16,
-    },
-    activityCard: {
-      borderRadius: 24,
-      borderWidth: 1,
-      borderColor: palette.border,
-      backgroundColor: palette.backgroundElevated,
-      padding: 20,
-      gap: 10,
-    },
-    emptyState: {
-      borderRadius: 18,
       backgroundColor: palette.background,
-      paddingHorizontal: 16,
-      paddingVertical: 18,
-      gap: 6,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
     },
-    emptyTitle: {
-      color: palette.text,
-      fontSize: 17,
-      fontWeight: '700',
-    },
-    emptyBody: {
-      color: palette.textMuted,
-      fontSize: 14,
-      lineHeight: 21,
-    },
-    loadingCard: {
-      minHeight: 180,
+    logEventOptionIcon: {
+      width: 40,
+      height: 40,
+      borderRadius: 12,
       alignItems: 'center',
       justifyContent: 'center',
-      gap: 10,
+      backgroundColor: 'rgba(94, 158, 94, 0.14)',
     },
-    loadingLabel: {
-      color: palette.textMuted,
-      fontSize: 14,
-      fontWeight: '600',
+    logEventOptionLogo: {
+      width: 30,
+      height: 30,
     },
-    metricsRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 10,
-    },
-    metricCard: {
+    logEventOptionCopy: {
       flex: 1,
-      minWidth: 140,
-      borderRadius: 18,
-      backgroundColor: palette.background,
-      paddingHorizontal: 14,
-      paddingVertical: 14,
-      gap: 4,
+      gap: 2,
     },
-    metricLabel: {
-      color: palette.textMuted,
-      fontSize: 12,
-      fontWeight: '700',
-      textTransform: 'uppercase',
-      letterSpacing: 0.8,
-    },
-    metricValue: {
-      color: palette.text,
-      fontSize: 18,
-      fontWeight: '800',
-    },
-    errorText: {
-      color: palette.danger,
-      fontSize: 14,
-      fontWeight: '600',
-    },
-    activityRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: 12,
-      borderRadius: 18,
-      backgroundColor: palette.background,
-      paddingHorizontal: 14,
-      paddingVertical: 14,
-    },
-    activityCopy: {
-      flex: 1,
-      gap: 4,
-    },
-    activityTitle: {
+    logEventOptionLabel: {
       color: palette.text,
       fontSize: 16,
       fontWeight: '700',
     },
-    activityDate: {
+    logEventOptionHint: {
       color: palette.textMuted,
       fontSize: 13,
-      lineHeight: 18,
-    },
-    activityValue: {
-      color: palette.text,
-      fontSize: 15,
-      fontWeight: '800',
-    },
-    activityValueScore: {
-      color: '#5E9E5E',
-    },
-    activityValueDose: {
-      color: palette.accent,
-    },
-    activityEmpty: {
-      color: palette.textMuted,
-      fontSize: 14,
-      lineHeight: 20,
     },
   });

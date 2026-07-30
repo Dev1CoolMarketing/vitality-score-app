@@ -43,11 +43,13 @@
         "EXPO_PUBLIC_TSHOTS_WEB_URL": "https://vitalityscore.org"
       }
     },
-    "production": {
+    "vitality-production": {
       "environment": "production",
-      "channel": "production",
+      "channel": "vitality-production",
       "autoIncrement": true,
       "env": {
+        "APP_VARIANT": "vitality",
+        "EXPO_PUBLIC_TRADEMARK_NAME": "Vitality Score",
         "EXPO_PUBLIC_API_BASE_URL": "https://rayhawk-backend-production.up.railway.app/v1",
         "EXPO_PUBLIC_CMS_URL": "https://rayhawk-blogs.vercel.app/api",
         "EXPO_PUBLIC_CMS_SITE_SLUG": "vitality-score",
@@ -56,14 +58,35 @@
         "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_cWzo8qGaidRENoTdwA-9sA_G_f04V2R",
         "EXPO_PUBLIC_REDIRECT_URL": "https://vitalityscore.org/verify",
         "EXPO_PUBLIC_RESET_REDIRECT_URL": "https://vitalityscore.org/reset",
-        "EXPO_PUBLIC_TSHOTS_WEB_URL": "https://vitalityscore.org"
+        "EXPO_PUBLIC_TSHOTS_WEB_URL": "https://vitalityscore.org",
+        "EXPO_PUBLIC_TSHOTS_APP_STORE_URL": "https://apps.apple.com/us/app/vitality-score/id6774288154"
+      }
+    },
+    "vigor-production": {
+      "extends": "vitality-production",
+      "channel": "vigor-production",
+      "env": {
+        "APP_VARIANT": "vigor",
+        "EXPO_PUBLIC_TRADEMARK_NAME": "Vigor Score",
+        "EXPO_PUBLIC_REDIRECT_URL": "https://vigorscore.org/verify",
+        "EXPO_PUBLIC_RESET_REDIRECT_URL": "https://vigorscore.org/reset",
+        "EXPO_PUBLIC_TSHOTS_WEB_URL": "https://vigorscore.org",
+        "EXPO_PUBLIC_TSHOTS_APP_STORE_URL": "https://apps.apple.com/us/app/vigor-score/id6790898534"
       }
     }
   },
   "submit": {
-    "production": {
+    "vitality-production": {
       "ios": {
         "ascAppId": "6774288154",
+        "ascApiKeyPath": "/Users/developer1/.keys/AuthKey_MBQ84U3QSW.p8",
+        "ascApiKeyId": "MBQ84U3QSW",
+        "ascApiKeyIssuerId": "f44760f9-2319-43cd-9058-42ea9b819c6d"
+      }
+    },
+    "vigor-production": {
+      "ios": {
+        "ascAppId": "6790898534",
         "ascApiKeyPath": "/Users/developer1/.keys/AuthKey_MBQ84U3QSW.p8",
         "ascApiKeyId": "MBQ84U3QSW",
         "ascApiKeyIssuerId": "f44760f9-2319-43cd-9058-42ea9b819c6d"

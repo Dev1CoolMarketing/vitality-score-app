@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { X } from "lucide-react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
-import { Link, useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   ActivityIndicator,
   Modal,
@@ -11,11 +13,9 @@ import {
   Text,
   TextInput,
   View,
-  useWindowDimensions,
 } from "react-native";
 import DatePicker from "react-native-ui-datepicker";
 import dayjs from "dayjs";
-import { Info } from "lucide-react-native";
 import DoseLogStepOne from "@/components/dose-log/DoseLogStepOne";
 import RatingSlider from "@/components/shared/RatingSlider";
 import {
@@ -23,8 +23,19 @@ import {
   formFactorUnitLabels,
 } from "@/components/dose-log/constants";
 import TrackingOverview from "@/components/tracking/TrackingOverview";
+import DailyCheckInSheet, {
+  type DailyCheckInValues,
+} from "@/components/tracking/DailyCheckInSheet";
+import type { LifestyleTileKey } from "@/components/tracking/TodayLifestyleTiles";
+import {
+  buildTodayLifestyle,
+  getRecentSleepMedian,
+  resolveLifestyleGoals,
+  type LifestyleGoals,
+} from "@/lib/careTracking";
 import VitalityLogScreen from "@/components/vitality/VitalityLogScreen";
-import VitalityRingSummary from "@/components/vitality/VitalityRingSummary";
+import VitalityShareCard from "@/components/vitality/VitalityShareCard";
+import { TRADEMARK_NAME, VITALITY_WORD, VITALITY_WORD_LC } from "@/lib/branding";
 import VitalitySuccessScreen from "@/components/vitality/VitalitySuccessScreen";
 import {
   doseMoodSliderCopy,
@@ -38,6 +49,7 @@ import { useAuth } from "@/hooks/useAuth";
 import {
   customersApi,
   type VitalityTrackingPreferences,
+  type VitalityTrackingToggleKey,
 } from "@/lib/api/customers";
 import {
   hormoneLogsApi,
@@ -51,6 +63,7 @@ import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useLoginRedirect } from "@/hooks/useLoginRedirect";
 import {
   buildEmptyEnergyScores,
+  buildEnergyScoresFromLog,
   instructionsBullets,
   summarizeVitalityCategoryScores,
   summarizeEnergyScores,
@@ -60,10 +73,21 @@ import {
   type VitalityBand,
   vitalityBands,
 } from "@/lib/vitality";
+import { darkPalette, lightPalette, type AppPalette } from "@/lib/theme/appTheme";
+import { useAppTheme } from "@/hooks/useAppTheme";
+import { SHEET_MAX_WIDTH, WIDE_CONTENT_MAX_WIDTH } from "@/styles/layout";
 const moodLabels = buildSliderDescriptorMap(
   doseMoodSliderCopy.selectedDescriptors,
   doseMoodSliderCopy.scoreOffset,
 );
+
+const vitalityHowItWorksBullets = [
+  "10 quick symptom ratings based on the past 7 days.",
+  "Creates one total score plus sexual, mental, and physical views.",
+  "Best used consistently so trends become easier to spot over time.",
+];
+
+
 
 const pad2 = (value: number) => String(value).padStart(2, "0");
 
@@ -73,6 +97,7 @@ const defaultVitalityPreferences: VitalityTrackingPreferences = {
   includeSleep: false,
   includeStress: false,
   includeWeight: false,
+  testosteroneGoalNgDl: null,
 };
 
 type TLogForm = {
@@ -158,6 +183,30 @@ const buildFormFromMonthlyLog = (log: HormoneLog): TLogForm => {
   };
 };
 
+const buildFormFromVitalityLog = (log: HormoneLog): TLogForm => {
+  const fallback = buildFormWithCurrentDateTime();
+
+  return {
+    ...fallback,
+    testosteroneLevel:
+      typeof log.testosteroneLevel === "number"
+        ? String(log.testosteroneLevel)
+        : "",
+    exerciseDurationMinutes:
+      typeof log.exerciseDurationMinutes === "number"
+        ? String(log.exerciseDurationMinutes)
+        : "",
+    exerciseIntensity: log.exerciseIntensity ?? "",
+    sleepHours:
+      typeof log.sleepHours === "number" ? String(log.sleepHours) : "",
+    stressLevel:
+      typeof log.stressLevel === "number" ? String(log.stressLevel) : "",
+    weightLbs:
+      typeof log.weightLbs === "number" ? String(log.weightLbs) : "",
+    moodNotes: log.moodNotes ?? "",
+  };
+};
+
 type BulletListProps = {
   items: string[];
   subtle?: boolean;
@@ -195,14 +244,23 @@ const getErrorMessage = (error: unknown): string => {
 };
 
 export default function TLogScreen() {
-  const { logType: logTypeParam } = useLocalSearchParams<{
+  const { palette: themePalette, resolvedTheme } = useAppTheme();
+  // Render-time sync: see the module bindings at the end of the file.
+  palette = themePalette;
+  styles = themedStyles[resolvedTheme];
+  const { logType: logTypeParam, start: startParam } = useLocalSearchParams<{
     logType?: string;
+    start?: string;
   }>();
+  const directVitalityAssessmentRequested = (() => {
+    const rawLogType = Array.isArray(logTypeParam) ? logTypeParam[0] : logTypeParam;
+    const rawStart = Array.isArray(startParam) ? startParam[0] : startParam;
+    return rawLogType === "vitality" && rawStart === "assessment";
+  })();
   const { accessToken, status } = useAuth();
   const { pushLogin } = useLoginRedirect();
+  const queryClient = useQueryClient();
   const router = useRouter();
-  const { width } = useWindowDimensions();
-  const isWide = width >= 1024;
   const tabBarHeight = useBottomTabBarHeight();
   const [, setLatest] = useState<HormoneLog | null>(null);
   const [, setRecent] = useState<HormoneLog[]>([]);
@@ -216,26 +274,40 @@ export default function TLogScreen() {
   >({});
   const [doseNoteOpen, setDoseNoteOpen] = useState(false);
   const [dateTimeOpen, setDateTimeOpen] = useState(false);
-  const [formOpen, setFormOpen] = useState(false);
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [formOpen, setFormOpen] = useState(directVitalityAssessmentRequested);
+  const [directVitalityFlowActive, setDirectVitalityFlowActive] = useState(
+    directVitalityAssessmentRequested,
+  );
   const [insightLogs, setInsightLogs] = useState<HormoneLog[]>([]);
   const [energyScores, setEnergyScores] = useState<EnergyScores>(() =>
     buildEmptyEnergyScores(),
   );
-  const [form, setForm] = useState<TLogForm>(() => buildEmptyForm());
-  const [logType, setLogType] = useState<HormoneLogType>("monthly");
+  const [form, setForm] = useState<TLogForm>(() =>
+    directVitalityAssessmentRequested
+      ? buildFormWithCurrentDateTime()
+      : buildEmptyForm(),
+  );
+  const [logType, setLogType] = useState<HormoneLogType>(
+    directVitalityAssessmentRequested ? "vitality" : "monthly",
+  );
   const [vitalityPreferences, setVitalityPreferences] =
     useState<VitalityTrackingPreferences>(() => defaultVitalityPreferences);
   const [preferencesLoading, setPreferencesLoading] = useState(false);
+  const [dailyCheckInOpen, setDailyCheckInOpen] = useState(false);
+  const [dailyCheckInFocus, setDailyCheckInFocus] =
+    useState<LifestyleTileKey | null>(null);
   const [vitalityInfoOpen, setVitalityInfoOpen] = useState(false);
   const [vitalityResultData, setVitalityResultData] = useState<{
     score: number | null;
     band: VitalityBand | null;
     categories: VitalityCategoryScoreSummary[];
+    energyScores: EnergyScores;
     label: string;
+    savedAtLabel: string | null;
   } | null>(null);
   const [dosageResultData, setDosageResultData] =
     useState<DosageResultData | null>(null);
+  const resultsShareCardRef = useRef<View>(null);
   const [pickerDraft, setPickerDraft] = useState<dayjs.Dayjs | null>(null);
   const refreshLatestAndRecent = useCallback(
     async (options?: { isActive?: () => boolean }) => {
@@ -323,19 +395,19 @@ export default function TLogScreen() {
         paddingHorizontal: 12,
         paddingVertical: 8,
         borderRadius: 12,
-        backgroundColor: "#F2EEE3",
+        backgroundColor: palette.surfaceInset,
         borderWidth: 1,
-        borderColor: "#D7D1C2",
+        borderColor: palette.border,
       },
       month_selector_label: {
         fontSize: 16,
         fontWeight: "700" as const,
-        color: "#0F140E",
+        color: "#0f172a",
       },
       year_selector_label: {
         fontSize: 16,
         fontWeight: "700" as const,
-        color: "#0F140E",
+        color: "#0f172a",
       },
       weekdays: {
         marginTop: 8,
@@ -352,10 +424,11 @@ export default function TLogScreen() {
       },
       day_label: {
         fontSize: 16,
-        color: "#0F140E",
+        color: "#0f172a",
       },
       selected: {
-        backgroundColor: "#3C6B3C",
+        // accentStrong, not the bright accent: white on #7CC07C is only 2.17:1.
+        backgroundColor: palette.accentStrong,
         borderRadius: 10,
       },
       selected_label: {
@@ -365,10 +438,10 @@ export default function TLogScreen() {
       today: {
         borderRadius: 10,
         borderWidth: 1,
-        borderColor: "#3C6B3C",
+        borderColor: "#7CC07C",
       },
       today_label: {
-        color: "#3C6B3C",
+        color: "#7CC07C",
         fontWeight: "700" as const,
       },
       outside_label: {
@@ -380,40 +453,40 @@ export default function TLogScreen() {
       button_prev: {
         borderRadius: 999,
         borderWidth: 1,
-        borderColor: "#D7D1C2",
+        borderColor: palette.border,
         padding: 6,
-        backgroundColor: "#F2EEE3",
+        backgroundColor: palette.surfaceInset,
       },
       button_next: {
         borderRadius: 999,
         borderWidth: 1,
-        borderColor: "#D7D1C2",
+        borderColor: palette.border,
         padding: 6,
-        backgroundColor: "#F2EEE3",
+        backgroundColor: palette.surfaceInset,
       },
       button_prev_image: {
-        tintColor: "#0F140E",
+        tintColor: "#0f172a",
       },
       button_next_image: {
-        tintColor: "#0F140E",
+        tintColor: "#0f172a",
       },
       time_selector: {
         borderRadius: 12,
         borderWidth: 1,
-        borderColor: "#D7D1C2",
-        backgroundColor: "#F2EEE3",
+        borderColor: palette.border,
+        backgroundColor: palette.surfaceInset,
         paddingHorizontal: 10,
         paddingVertical: 6,
       },
       time_selector_label: {
         fontSize: 16,
         fontWeight: "700" as const,
-        color: "#0F140E",
+        color: "#0f172a",
       },
       time_label: {
         fontSize: 16,
         fontWeight: "700" as const,
-        color: "#0F140E",
+        color: "#0f172a",
       },
       time_selected_indicator: {
         backgroundColor: "#EEF3E6",
@@ -443,6 +516,12 @@ export default function TLogScreen() {
     if (raw === "monthly" || raw === "vitality") return raw;
     return null;
   }, [logTypeParam]);
+  const requestedVitalityStart = useMemo(() => {
+    const raw = Array.isArray(startParam) ? startParam[0] : startParam;
+    return raw === "assessment" ? raw : null;
+  }, [startParam]);
+  const isDirectVitalityAssessment =
+    requestedLogType === "vitality" && requestedVitalityStart === "assessment";
 
   const toIsoFromLocal = useCallback((datePart: string, timePart: string) => {
     const paddedDate = datePart.trim();
@@ -490,14 +569,29 @@ export default function TLogScreen() {
     return moodLabels[form.moodScore] ?? `${form.moodScore}/5`;
   }, [form.moodScore]);
 
-  const energyScoreSummary = useMemo(
-    () => summarizeEnergyScores(energyScores),
-    [energyScores],
-  );
-  const energyCategorySummaries = useMemo(
-    () => summarizeVitalityCategoryScores(energyScores),
-    [energyScores],
-  );
+  const latestVitalityInsight = useMemo(() => {
+    const latestVitalityLog = insightLogs.find(
+      (entry) => entry.logType === "vitality",
+    );
+    if (!latestVitalityLog) {
+      return null;
+    }
+
+    const energyScores = buildEnergyScoresFromLog(latestVitalityLog);
+    const summary = summarizeEnergyScores(energyScores);
+    const categories = summarizeVitalityCategoryScores(energyScores);
+    const savedAt = dayjs(latestVitalityLog.dateTaken);
+
+    return {
+      log: latestVitalityLog,
+      summary,
+      categories,
+      energyScores,
+      timestampLabel: savedAt.isValid()
+        ? savedAt.format("MMM D, YYYY [at] h:mm A")
+        : "Saved check-in",
+    };
+  }, [insightLogs]);
   const vitalityTrackingErrors = useMemo<VitalityTrackingFieldErrors>(
     () => ({
       testosteroneLevel: fieldErrors.testosteroneLevel,
@@ -552,9 +646,9 @@ export default function TLogScreen() {
     setForm(buildEmptyForm());
     setEnergyScores(buildEmptyEnergyScores());
     setEditingId(null);
+    setDirectVitalityFlowActive(false);
     setDoseNoteOpen(false);
     setDateTimeOpen(false);
-    setDetailsOpen(false);
     setVitalityInfoOpen(false);
     setFormError("");
     setFieldErrors({});
@@ -579,6 +673,78 @@ export default function TLogScreen() {
     };
   }, [refreshInsightLogs]);
 
+  // --- Daily habit check-in ----------------------------------------------------
+  const todayLifestyle = useMemo(
+    () => buildTodayLifestyle(insightLogs),
+    [insightLogs],
+  );
+  const lifestyleGoals = useMemo(
+    () => resolveLifestyleGoals(vitalityPreferences),
+    [vitalityPreferences],
+  );
+  const suggestedSleepHours = useMemo(
+    () => getRecentSleepMedian(insightLogs),
+    [insightLogs],
+  );
+
+  const saveDailyCheckIn = useMutation({
+    mutationFn: async ({
+      values,
+    }: {
+      /** Hydration saves per drink, so it asks the sheet to stay open. */
+      keepOpen?: boolean;
+      values: DailyCheckInValues;
+    }) => {
+      // Spread only the keys the sheet returned. Sending the full shape would write null
+      // over metrics the user did not touch on this day's log.
+      const payload = {
+        logType: "vitality" as const,
+        ...values,
+        ...(values.exerciseIntensity === null ? { exerciseIntensity: undefined } : {}),
+      };
+      // Editing today's existing entry rather than stacking a second one keeps the
+      // day's values in a single row, which is what buildTodayLifestyle assumes.
+      return todayLifestyle.logId
+        ? hormoneLogsApi.update(accessToken as string, todayLifestyle.logId, payload)
+        : hormoneLogsApi.create(accessToken as string, {
+            ...payload,
+            dateTaken: new Date().toISOString(),
+          });
+    },
+    onSuccess: (data, variables) => {
+      if (!variables.keepOpen) {
+        setDailyCheckInOpen(false);
+        setDailyCheckInFocus(null);
+      }
+      upsertInsightLog(data);
+      void queryClient.invalidateQueries({ queryKey: ["vitality-logs"] });
+      void refreshInsightLogs();
+    },
+    onError: (err) => setError(getErrorMessage(err)),
+  });
+
+  const openDailyCheckIn = useCallback((metric?: LifestyleTileKey) => {
+    setDailyCheckInFocus(metric ?? null);
+    setDailyCheckInOpen(true);
+  }, []);
+
+  /**
+   * Goals live in the same jsonb preferences blob. Written optimistically so the tile's
+   * progress track moves the moment the user sets one, then rolled back if the PATCH fails.
+   */
+  const saveLifestyleGoal = async (updates: Partial<LifestyleGoals>) => {
+    const previous = vitalityPreferences;
+    setVitalityPreferences({ ...vitalityPreferences, ...updates });
+    if (!accessToken) return;
+    try {
+      await customersApi.updateVitalityPreferences(accessToken, updates);
+    } catch (err) {
+      console.warn("[t-log] failed to update lifestyle goal", err);
+      setVitalityPreferences(previous);
+      setError(getErrorMessage(err));
+    }
+  };
+
   const startNewMonthlyLog = useCallback(() => {
     resetCheckInState();
     setLogType("monthly");
@@ -595,9 +761,19 @@ export default function TLogScreen() {
     setError("");
     setDosageResultData(null);
     setVitalityResultData(null);
-    setForm(buildFormWithCurrentDateTime());
+    setEnergyScores(latestVitalityInsight?.energyScores ?? buildEmptyEnergyScores());
+    setForm(
+      latestVitalityInsight?.log
+        ? buildFormFromVitalityLog(latestVitalityInsight.log)
+        : buildFormWithCurrentDateTime(),
+    );
     setFormOpen(true);
-  }, [resetCheckInState]);
+  }, [latestVitalityInsight, resetCheckInState]);
+
+  const startDirectVitalityAssessment = useCallback(() => {
+    startNewVitalityLog();
+    setDirectVitalityFlowActive(true);
+  }, [startNewVitalityLog]);
 
   const startEditDoseLog = useCallback(
     (log: HormoneLog) => {
@@ -619,10 +795,30 @@ export default function TLogScreen() {
     if (!requestedLogType) return;
     if (requestedLogType === "monthly") {
       startNewMonthlyLog();
-    } else {
+      router.replace("/t-log");
+    } else if (requestedVitalityStart !== "assessment") {
       startNewVitalityLog();
+      router.replace("/t-log");
     }
-  }, [requestedLogType, startNewMonthlyLog, startNewVitalityLog]);
+  }, [
+    requestedLogType,
+    requestedVitalityStart,
+    router,
+    startNewMonthlyLog,
+    startNewVitalityLog,
+  ]);
+
+  useEffect(() => {
+    if (requestedLogType !== "vitality") return;
+    if (requestedVitalityStart !== "assessment") return;
+    startDirectVitalityAssessment();
+    router.replace("/t-log");
+  }, [
+    requestedLogType,
+    requestedVitalityStart,
+    router,
+    startDirectVitalityAssessment,
+  ]);
 
   const closeCheckIn = () => {
     resetCheckInState();
@@ -630,12 +826,22 @@ export default function TLogScreen() {
     setFormOpen(false);
   };
 
-  const openScoreSheet = () => {
-    setDetailsOpen(true);
+  const closeDirectVitalityAssessment = () => {
+    closeCheckIn();
+    if (router.canGoBack?.()) {
+      router.back();
+      return;
+    }
+    router.replace("/(tabs)");
   };
 
-  const closeScoreSheet = () => {
-    setDetailsOpen(false);
+  const closeCompletedVitalityFlow = () => {
+    setVitalityResultData(null);
+    if (directVitalityFlowActive) {
+      closeDirectVitalityAssessment();
+      return;
+    }
+    closeCheckIn();
   };
 
   const saveScoreSheet = (
@@ -659,7 +865,6 @@ export default function TLogScreen() {
     clearFieldError("stressLevel");
     clearFieldError("weightLbs");
     clearFieldError("vitalityRequired");
-    setDetailsOpen(false);
     if (logType === "vitality") {
       void handleSubmit({
         energyScores: nextScores,
@@ -671,7 +876,7 @@ export default function TLogScreen() {
   const openVitalityInfo = () => setVitalityInfoOpen(true);
   const closeVitalityInfo = () => setVitalityInfoOpen(false);
   const toggleVitalityPreference = async (
-    key: keyof VitalityTrackingPreferences,
+    key: VitalityTrackingToggleKey,
   ) => {
     const nextValue = !vitalityPreferences[key];
     const nextPreferences = { ...vitalityPreferences, [key]: nextValue };
@@ -899,7 +1104,7 @@ export default function TLogScreen() {
         Boolean(noteValue);
       if (!hasExtras && Object.keys(energyPayload).length === 0) {
         nextFieldErrors.vitalityRequired =
-          "Add at least one vitality score or optional metric.";
+          `Add at least one ${VITALITY_WORD_LC} score or optional metric.`;
       } else {
         if (optionalTestosterone !== undefined)
           vitalityValues.testosteroneLevel = optionalTestosterone;
@@ -918,17 +1123,12 @@ export default function TLogScreen() {
 
     if (Object.keys(nextFieldErrors).length) {
       setFieldErrors(nextFieldErrors);
-      if (
-        logType === "vitality" &&
-        Object.keys(nextFieldErrors).some((key) => key !== "dateTime")
-      ) {
-        setDetailsOpen(true);
-      }
       return;
     }
 
     setSaving(true);
     try {
+      let persistedLog: HormoneLog | null = null;
       const payload: HormoneLogPayload = {
         logType,
         dateTaken: dateIso ?? undefined,
@@ -969,6 +1169,7 @@ export default function TLogScreen() {
           editingId,
           payload,
         );
+        persistedLog = updated;
         setLatest((current) => (current?.id === editingId ? updated : current));
         setRecent((prev) => {
           const next = prev.map((log) =>
@@ -990,6 +1191,7 @@ export default function TLogScreen() {
         }
       } else {
         const created = await hormoneLogsApi.create(accessToken, payload);
+        persistedLog = created;
         setLatest(created);
         setRecent((prev) => [created, ...prev].slice(0, 8));
         upsertInsightLog(created);
@@ -999,6 +1201,9 @@ export default function TLogScreen() {
           );
         }
       }
+      // The Home widgets (latest T goal bar, vitality hero) and the Trends tab
+      // read from this query; without invalidation they keep the pre-save cache.
+      void queryClient.invalidateQueries({ queryKey: ["vitality-logs"] });
       if (logType === "vitality" && vitalitySummary) {
         // The log is already persisted above; stay in the flow modal and show
         // the success screen in place instead of closing it.
@@ -1006,7 +1211,12 @@ export default function TLogScreen() {
           score: vitalitySummary.score,
           band: vitalitySummary.band,
           categories: summarizeVitalityCategoryScores(activeEnergyScores),
+          energyScores: activeEnergyScores,
           label: vitalitySummary.label,
+          savedAtLabel:
+            persistedLog && dayjs(persistedLog.dateTaken).isValid()
+              ? dayjs(persistedLog.dateTaken).format("MMM D, YYYY [at] h:mm A")
+              : null,
         });
       } else {
         resetCheckInState();
@@ -1070,9 +1280,10 @@ export default function TLogScreen() {
   if (status !== "authenticated") {
     return (
       <View style={styles.signInContainer}>
+        <Text style={styles.signInBrand}>{`${VITALITY_WORD.toUpperCase()}™`}</Text>
         <Text style={styles.signInTitle}>Sign in required</Text>
         <Text style={styles.signInSubtitle}>
-          Log in to record your T levels.
+          Log in to view your tracking dashboard and record your T levels.
         </Text>
         <Pressable
           accessibilityRole="button"
@@ -1087,6 +1298,18 @@ export default function TLogScreen() {
 
   return (
     <>
+      {/* Off-screen card snapshotted to a PNG when the user shares the latest saved score. */}
+      {latestVitalityInsight ? (
+        <View style={styles.shareCardHost} pointerEvents="none">
+          <VitalityShareCard
+            ref={resultsShareCardRef}
+            band={latestVitalityInsight.summary.band}
+            categories={latestVitalityInsight.categories}
+            energyScores={latestVitalityInsight.energyScores}
+            score={latestVitalityInsight.summary.score}
+          />
+        </View>
+      ) : null}
       <ScrollView
         style={styles.page}
         contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight - 15 }]}
@@ -1094,7 +1317,7 @@ export default function TLogScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
       >
-        <View style={[styles.container, isWide && styles.containerWide]}>
+        <View style={styles.container}>
           <View style={styles.logScreenStack}>
             {error ? (
               <View style={styles.noticeStack}>
@@ -1102,19 +1325,44 @@ export default function TLogScreen() {
               </View>
             ) : null}
             <TrackingOverview
+              goals={lifestyleGoals}
               logs={insightLogs}
               onEditDoseLog={startEditDoseLog}
+              onOpenDailyCheckIn={openDailyCheckIn}
               onOpenFullDoseFlow={startNewMonthlyLog}
-              onOpenFullVitalityFlow={startNewVitalityLog}
+              onOpenFullVitalityFlow={startDirectVitalityAssessment}
               preferences={vitalityPreferences}
+              todayLifestyle={todayLifestyle}
+              variant="logs"
             />
           </View>
         </View>
+
+        <DailyCheckInSheet
+          goals={lifestyleGoals}
+          initialValues={todayLifestyle}
+          metric={dailyCheckInFocus}
+          onClose={() => {
+            setDailyCheckInOpen(false);
+            setDailyCheckInFocus(null);
+          }}
+          onSave={(values, options) =>
+            saveDailyCheckIn.mutate({ keepOpen: options?.keepOpen, values })
+          }
+          onSaveGoal={saveLifestyleGoal}
+          saving={saveDailyCheckIn.isPending}
+          suggestedSleepHours={suggestedSleepHours}
+          visible={dailyCheckInOpen}
+        />
         <Modal
           visible={formOpen}
           transparent
           animationType="slide"
-          onRequestClose={detailsOpen ? closeScoreSheet : closeCheckIn}
+          onRequestClose={
+            logType === "vitality" && directVitalityFlowActive
+              ? closeDirectVitalityAssessment
+              : closeCheckIn
+          }
         >
           <View style={styles.checkinOverlay}>
             {vitalityResultData ? (
@@ -1122,25 +1370,27 @@ export default function TLogScreen() {
                 <VitalitySuccessScreen
                   band={vitalityResultData.band}
                   categories={vitalityResultData.categories}
-                  label={vitalityResultData.label}
+                  energyScores={vitalityResultData.energyScores}
+                  savedAtLabel={vitalityResultData.savedAtLabel}
                   score={vitalityResultData.score}
-                  onBackToHome={() => {
-                    setVitalityResultData(null);
-                    closeCheckIn();
-                    router.replace("/");
-                  }}
+                  onClose={closeCompletedVitalityFlow}
                 />
               </View>
-            ) : detailsOpen ? (
+            ) : logType === "vitality" ? (
               <View style={styles.vitalityScreenFrame}>
                 <VitalityLogScreen
                   initialTracking={vitalityTrackingValues}
                   initialValues={energyScores}
-                  onClose={closeScoreSheet}
+                  onClose={
+                    isDirectVitalityAssessment
+                      ? closeDirectVitalityAssessment
+                      : closeCheckIn
+                  }
+                  onLearnMore={openVitalityInfo}
                   onSave={saveScoreSheet}
                   onToggleTrackingPreference={toggleVitalityPreference}
                   preferencesLoading={preferencesLoading}
-                  style={[styles.vitalityScreen, isWide && styles.modalWide]}
+                  style={[styles.vitalityScreen, styles.modalWide]}
                   trackingErrors={vitalityTrackingErrors}
                 />
               </View>
@@ -1150,284 +1400,161 @@ export default function TLogScreen() {
                   style={StyleSheet.absoluteFillObject}
                   onPress={closeCheckIn}
                 />
-                <View style={[styles.checkinSheet, isWide && styles.modalWide]}>
-              <View style={styles.checkinTitleRow}>
-                <View style={styles.checkinTitleSpacer} />
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={closeCheckIn}
-                  style={styles.closeButton}
+                <View
+                  style={[
+                    styles.checkinSheet,
+                    styles.modalWide,
+                  ]}
                 >
-                  <Text style={styles.closeLabel}>Close</Text>
-                </Pressable>
-              </View>
-              <ScrollView
-                contentContainerStyle={styles.checkinContent}
-                showsVerticalScrollIndicator={false}
-              >
-                {formError ? (
-                  <Text style={styles.errorText}>{formError}</Text>
-                ) : null}
-                <View style={[styles.card, styles.cardMuted, styles.stackLg]}>
-                  {logType === "monthly" ? (
-                    <>
-                      <View style={[styles.row, styles.rowGap]}>
-                        <View style={styles.fieldStack}>
-                          <View style={styles.metricRowLabelBlock}>
-                            <Text style={styles.fieldLabel}>Testosterone</Text>
-                            <Text style={styles.labelSubtle}>(ng/dL)</Text>
+                  <View style={styles.checkinTitleRow}>
+                    <View style={styles.checkinTitleCopy}>
+                      <Text style={styles.checkinTitle}>
+                        {editingId ? "Edit dose log" : "Dose check-in"}
+                      </Text>
+                    </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Close dose check-in"
+                      onPress={closeCheckIn}
+                      style={styles.closeButton}
+                    >
+                      <X color="#FFFFFF" size={18} strokeWidth={2.4} />
+                    </Pressable>
+                  </View>
+                  <ScrollView
+                    contentContainerStyle={styles.checkinContent}
+                    showsVerticalScrollIndicator={false}
+                  >
+                    {formError ? (
+                      <Text style={styles.errorText}>{formError}</Text>
+                    ) : null}
+                    <View
+                      style={[styles.card, styles.cardMuted, styles.stackLg]}
+                    >
+                      <>
+                        <View style={[styles.row, styles.rowGap]}>
+                          <View style={styles.fieldStack}>
+                            <View style={styles.metricRowLabelBlock}>
+                              <Text style={styles.fieldLabel}>
+                                Testosterone
+                              </Text>
+                              <Text style={styles.labelSubtle}>(ng/dL)</Text>
+                            </View>
+                            <TextInput
+                              style={[
+                                styles.input,
+                                fieldErrors.testosteroneLevel &&
+                                  styles.inputError,
+                              ]}
+                              keyboardType="decimal-pad"
+                              value={form.testosteroneLevel}
+                              onChangeText={(value) => {
+                                setForm((prev) => ({
+                                  ...prev,
+                                  testosteroneLevel: value,
+                                }));
+                                clearFieldError("testosteroneLevel");
+                              }}
+                              placeholder="700"
+                              placeholderTextColor="#94A3B8"
+                            />
+                            {fieldErrors.testosteroneLevel ? (
+                              <Text style={styles.fieldErrorText}>
+                                {fieldErrors.testosteroneLevel}
+                              </Text>
+                            ) : null}
                           </View>
-                          <TextInput
-                            style={[
-                              styles.input,
-                              fieldErrors.testosteroneLevel &&
-                                styles.inputError,
-                            ]}
-                            keyboardType="decimal-pad"
-                            value={form.testosteroneLevel}
-                            onChangeText={(value) => {
-                              setForm((prev) => ({
-                                ...prev,
-                                testosteroneLevel: value,
-                              }));
-                              clearFieldError("testosteroneLevel");
-                            }}
-                            placeholder="700"
-                            placeholderTextColor="#5F695C"
-                          />
-                          {fieldErrors.testosteroneLevel ? (
-                            <Text style={styles.fieldErrorText}>
-                              {fieldErrors.testosteroneLevel}
-                            </Text>
-                          ) : null}
-                        </View>
-                        <View style={styles.fieldStack}>
-                          <View style={styles.metricRowLabelBlock}>
-                            <Text style={styles.fieldLabel}>Estradiol</Text>
-                            <Text style={styles.labelSubtle}>(pg/mL)</Text>
+                          <View style={styles.fieldStack}>
+                            <View style={styles.metricRowLabelBlock}>
+                              <Text style={styles.fieldLabel}>Estradiol</Text>
+                              <Text style={styles.labelSubtle}>(pg/mL)</Text>
+                            </View>
+                            <TextInput
+                              style={[
+                                styles.input,
+                                fieldErrors.estradiolLevel && styles.inputError,
+                              ]}
+                              keyboardType="decimal-pad"
+                              value={form.estradiolLevel}
+                              onChangeText={(value) => {
+                                setForm((prev) => ({
+                                  ...prev,
+                                  estradiolLevel: value,
+                                }));
+                                clearFieldError("estradiolLevel");
+                              }}
+                              placeholder="35"
+                              placeholderTextColor="#94A3B8"
+                            />
+                            {fieldErrors.estradiolLevel ? (
+                              <Text style={styles.fieldErrorText}>
+                                {fieldErrors.estradiolLevel}
+                              </Text>
+                            ) : null}
                           </View>
-                          <TextInput
-                            style={[
-                              styles.input,
-                              fieldErrors.estradiolLevel && styles.inputError,
-                            ]}
-                            keyboardType="decimal-pad"
-                            value={form.estradiolLevel}
-                            onChangeText={(value) => {
-                              setForm((prev) => ({
-                                ...prev,
-                                estradiolLevel: value,
-                              }));
-                              clearFieldError("estradiolLevel");
-                            }}
-                            placeholder="35"
-                            placeholderTextColor="#5F695C"
-                          />
-                          {fieldErrors.estradiolLevel ? (
-                            <Text style={styles.fieldErrorText}>
-                              {fieldErrors.estradiolLevel}
-                            </Text>
-                          ) : null}
                         </View>
-                      </View>
-                      <DoseLogStepOne
-                        amountError={fieldErrors.doseMg}
-                        dateTimeError={fieldErrors.dateTime}
-                        formFactor={form.formFactor}
-                        formFactorError={fieldErrors.formFactor}
-                        note={form.moodNotes}
-                        noteOpen={doseNoteOpen}
-                        onChangeAmount={(value) => {
-                          setForm((prev) => ({ ...prev, doseMg: value }));
-                          clearFieldError("doseMg");
-                        }}
-                        onChangeFormFactor={(value) => {
-                          setForm((prev) => ({ ...prev, formFactor: value }));
-                          clearFieldError("formFactor");
-                        }}
-                        onChangeNote={(value) =>
-                          setForm((prev) => ({ ...prev, moodNotes: value }))
-                        }
-                        onOpenDateTimePicker={openDateTimePicker}
-                        onToggleNote={() =>
-                          setDoseNoteOpen((current) => !current)
-                        }
-                        resolvedTimestampLabel={pickerDisplayLabel}
-                        value={form.doseMg}
-                      />
-                      <RatingSlider
-                        label="Overall mood (1-5)"
-                        min={1}
-                        max={5}
-                        value={form.moodScore}
-                        onChange={(value) => {
-                          setForm((prev) => ({ ...prev, moodScore: value }));
-                          clearFieldError("moodScore");
-                        }}
-                        errorMessage={fieldErrors.moodScore}
-                        hideFooterLabels
-                        selectedDescriptor={moodScoreDescriptor}
-                        showThumbValue
-                        testID="dose-mood-slider"
-                        visualSize="large"
-                      />
-                      <Pressable
-                        disabled={saving}
-                        onPress={() => handleSubmit()}
-                        style={[
-                          styles.primaryButton,
-                          saving && styles.buttonDisabled,
-                        ]}
-                      >
-                        {saving ? (
-                          <ActivityIndicator color="#fff" />
-                        ) : (
-                          <Text style={styles.primaryLabel}>
-                            {editingId ? "Save dose changes" : "Save dose log"}
-                          </Text>
-                        )}
-                      </Pressable>
-                    </>
-                  ) : (
-                    <>
-                      <View style={styles.fieldStack}>
-                        <Text style={styles.fieldLabel}>Date & time</Text>
+                        <DoseLogStepOne
+                          amountError={fieldErrors.doseMg}
+                          dateTimeError={fieldErrors.dateTime}
+                          formFactor={form.formFactor}
+                          formFactorError={fieldErrors.formFactor}
+                          note={form.moodNotes}
+                          noteOpen={doseNoteOpen}
+                          onChangeAmount={(value) => {
+                            setForm((prev) => ({ ...prev, doseMg: value }));
+                            clearFieldError("doseMg");
+                          }}
+                          onChangeFormFactor={(value) => {
+                            setForm((prev) => ({ ...prev, formFactor: value }));
+                            clearFieldError("formFactor");
+                          }}
+                          onChangeNote={(value) =>
+                            setForm((prev) => ({ ...prev, moodNotes: value }))
+                          }
+                          onOpenDateTimePicker={openDateTimePicker}
+                          onToggleNote={() =>
+                            setDoseNoteOpen((current) => !current)
+                          }
+                          resolvedTimestampLabel={pickerDisplayLabel}
+                          value={form.doseMg}
+                        />
+                        <RatingSlider
+                          label="Overall mood (1-5)"
+                          min={1}
+                          max={5}
+                          value={form.moodScore}
+                          onChange={(value) => {
+                            setForm((prev) => ({ ...prev, moodScore: value }));
+                            clearFieldError("moodScore");
+                          }}
+                          errorMessage={fieldErrors.moodScore}
+                          hideFooterLabels
+                          selectedDescriptor={moodScoreDescriptor}
+                          showThumbValue
+                          testID="dose-mood-slider"
+                          visualSize="large"
+                        />
                         <Pressable
-                          accessibilityRole="button"
-                          onPress={openDateTimePicker}
+                          disabled={saving}
+                          onPress={() => handleSubmit()}
                           style={[
-                            styles.pickerButton,
-                            fieldErrors.dateTime && styles.pickerButtonError,
+                            styles.primaryButton,
+                            saving && styles.buttonDisabled,
                           ]}
                         >
-                          <Text
-                            style={
-                              pickerDisplayLabel
-                                ? styles.pickerButtonValue
-                                : styles.pickerButtonPlaceholder
-                            }
-                          >
-                            {pickerDisplayLabel || "Select date & time"}
-                          </Text>
+                          {saving ? (
+                            <ActivityIndicator color="#fff" />
+                          ) : (
+                            <Text style={styles.primaryLabel}>
+                              {editingId
+                                ? "Save dose changes"
+                                : "Save dose log"}
+                            </Text>
+                          )}
                         </Pressable>
-                        {fieldErrors.dateTime ? (
-                          <Text style={styles.fieldErrorText}>
-                            {fieldErrors.dateTime}
-                          </Text>
-                        ) : null}
-                      </View>
-                      <View
-                        style={[
-                          styles.detailsCard,
-                          fieldErrors.vitalityRequired && styles.cardError,
-                        ]}
-                      >
-                        <View style={styles.detailsHeader}>
-                          <View style={styles.detailsHeaderTitle}>
-                            <Text
-                              style={[
-                                styles.fieldLabel,
-                                styles.detailsHeaderLabel,
-                              ]}
-                            >
-                              Vitality Score™
-                            </Text>
-                          </View>
-                          <View style={styles.detailsHeaderActions}>
-                            {energyScoreSummary.score !== null ? (
-                              <Text
-                                style={[
-                                  styles.detailsScore,
-                                  energyScoreSummary.band && {
-                                    color: "#0F140E",
-                                    borderColor: energyScoreSummary.band.color,
-                                    backgroundColor:
-                                      energyScoreSummary.band.tint,
-                                  },
-                                ]}
-                              >
-                                Score {energyScoreSummary.score}/100
-                              </Text>
-                            ) : (
-                              <Text style={styles.detailsScore}>Score —</Text>
-                            )}
-                            <Pressable
-                              accessibilityRole="button"
-                              accessibilityLabel="Vitality Score instructions"
-                              onPress={openVitalityInfo}
-                              hitSlop={8}
-                              style={styles.infoIconButton}
-                            >
-                              <Info size={14} color="#0F140E" />
-                            </Pressable>
-                          </View>
-                        </View>
-                        <Text style={styles.bodySubtle}>
-                          A clean, focused, and highly actionable tracker for
-                          men monitoring low testosterone or optimizing overall
-                          vitality.
-                        </Text>
-                        <View style={styles.detailsRings}>
-                          <VitalityRingSummary
-                            caption={
-                              energyScoreSummary.score !== null &&
-                              energyScoreSummary.band
-                                ? energyScoreSummary.band.label
-                                : "Sexual, mental, and physical vitality in one score."
-                            }
-                            categories={energyCategorySummaries}
-                            score={energyScoreSummary.score}
-                            size={184}
-                            testID="tlog-vitality-summary-rings"
-                          />
-                        </View>
-                        <View style={styles.detailsFooterRow}>
-                          <Text style={styles.bodySubtle}>
-                            {energyScoreSummary.label}
-                          </Text>
-                          <Pressable
-                            accessibilityRole="button"
-                            onPress={openScoreSheet}
-                            style={styles.secondaryButton}
-                          >
-                            <Text style={styles.secondaryLabel}>
-                              {energyScoreSummary.count
-                                ? "Edit score"
-                                : "Add score"}
-                            </Text>
-                          </Pressable>
-                        </View>
-                        <Text style={styles.disclaimerText}>
-                          Disclaimer: Vitality Score™ is not diagnostic on its
-                          own. Low scores suggest possible testosterone
-                          deficiency, but confirmation requires blood tests and
-                          evaluation by a licensed clinician.
-                        </Text>
-                      </View>
-                      {fieldErrors.vitalityRequired ? (
-                        <Text style={styles.fieldErrorText}>
-                          {fieldErrors.vitalityRequired}
-                        </Text>
-                      ) : null}
-                    </>
-                  )}
-                  <Text style={styles.noticeText}>
-                    By saving a log, you acknowledge our Notice at Collection
-                    and Privacy Policy.
-                  </Text>
-                  <View style={styles.noticeLinks}>
-                    <Link href="/privacy-policy">
-                      <Text style={styles.noticeLink}>Privacy Policy</Text>
-                    </Link>
-                    <Text style={styles.noticeDivider}>•</Text>
-                    <Link href="/privacy-choices">
-                      <Text style={styles.noticeLink}>
-                        Your Privacy Choices
-                      </Text>
-                    </Link>
-                  </View>
-                </View>
-              </ScrollView>
+                      </>
+                    </View>
+                  </ScrollView>
                 </View>
               </>
             )}
@@ -1437,9 +1564,11 @@ export default function TLogScreen() {
                   style={StyleSheet.absoluteFillObject}
                   onPress={closeVitalityInfo}
                 />
-                <View style={[styles.infoCard, isWide && styles.modalWide]}>
+                <View style={[styles.infoCard, styles.modalWide]}>
                   <View style={styles.infoHeader}>
-                    <Text style={styles.infoTitle}>Instructions for use</Text>
+                    <Text style={styles.infoTitle}>
+                      {`How ${TRADEMARK_NAME} works`}
+                    </Text>
                     <Pressable
                       accessibilityRole="button"
                       onPress={closeVitalityInfo}
@@ -1449,26 +1578,34 @@ export default function TLogScreen() {
                     </Pressable>
                   </View>
                   <Text style={styles.bodyText}>
-                    Rate each symptom over the past week on a 0-10 scale.
+                    {`${TRADEMARK_NAME}™ turns 10 symptom ratings from the past 7
+                    days into one total score out of 100.`}
                   </Text>
-                  <BulletList items={instructionsBullets} subtle />
+                  <BulletList items={vitalityHowItWorksBullets} subtle />
                   <View style={styles.infoSection}>
-                    {energyScoreSummary.score !== null &&
-                    energyScoreSummary.band ? (
+                    <Text style={styles.bodySubtle}>
+                      Each question uses a 0-10 scale:
+                    </Text>
+                    <BulletList items={instructionsBullets} subtle />
+                    {latestVitalityInsight &&
+                    latestVitalityInsight.summary.score !== null &&
+                    latestVitalityInsight.summary.band ? (
                       <View
                         style={[
                           styles.vitalityCta,
                           {
-                            borderColor: energyScoreSummary.band.color,
-                            backgroundColor: energyScoreSummary.band.tint,
+                            borderColor: latestVitalityInsight.summary.band.color,
+                            backgroundColor:
+                              latestVitalityInsight.summary.band.tint,
                           },
                         ]}
                       >
                         <Text style={styles.vitalityCtaTitle} numberOfLines={1}>
-                          Qualitative Vitality
+                          Most recent saved result
                         </Text>
                         <Text style={styles.vitalityCtaBody}>
-                          {energyScoreSummary.band.label}
+                          {latestVitalityInsight.summary.score}/100 ·{" "}
+                          {latestVitalityInsight.summary.band.label}
                         </Text>
                       </View>
                     ) : null}
@@ -1488,7 +1625,14 @@ export default function TLogScreen() {
                             <Text
                               style={[
                                 styles.vitalityRangeValue,
-                                { color: band.color },
+                                // textColor, not the fill: the band yellow is
+                                // 1.53:1 as text on a light card.
+                                {
+                                  color:
+                                    band.textColor[
+                                      resolvedTheme === "dark" ? 1 : 0
+                                    ],
+                                },
                               ]}
                             >
                               {band.rangeLabel}
@@ -1512,7 +1656,7 @@ export default function TLogScreen() {
                   style={[
                     styles.checkinSheet,
                     styles.dateSheet,
-                    isWide && styles.modalWide,
+                    styles.modalWide,
                   ]}
                 >
                   <View style={styles.scoreSheetHeader}>
@@ -1583,7 +1727,7 @@ export default function TLogScreen() {
             style={[
               styles.calendarInfoCard,
               styles.dosageResultCard,
-              isWide && styles.modalWide,
+              styles.modalWide,
             ]}
           >
             <View style={styles.infoHeader}>
@@ -1617,22 +1761,31 @@ export default function TLogScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (palette: AppPalette) =>
+  StyleSheet.create({
   signInContainer: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#fff",
+    backgroundColor: palette.background,
     paddingHorizontal: 24,
+  },
+  signInBrand: {
+    fontSize: 14,
+    fontWeight: "800",
+    letterSpacing: 2.2,
+    textTransform: "uppercase",
+    color: palette.textMuted,
+    marginBottom: 8,
   },
   signInTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#0F140E",
+    color: palette.text,
   },
   signInSubtitle: {
     fontSize: 16,
-    color: "#5F695C",
+    color: palette.textMuted,
     textAlign: "center",
     marginTop: 8,
   },
@@ -1640,7 +1793,7 @@ const styles = StyleSheet.create({
     marginTop: 20,
     minWidth: 160,
     borderRadius: 999,
-    backgroundColor: "#3C6B3C",
+    backgroundColor: palette.accentStrong,
     paddingHorizontal: 24,
     paddingVertical: 14,
     alignItems: "center",
@@ -1653,7 +1806,7 @@ const styles = StyleSheet.create({
   },
   page: {
     flex: 1,
-    backgroundColor: "#F2EEE3",
+    backgroundColor: palette.background,
   },
   content: {
     paddingHorizontal: 16,
@@ -1662,35 +1815,33 @@ const styles = StyleSheet.create({
   },
   container: {
     width: "100%",
+    maxWidth: WIDE_CONTENT_MAX_WIDTH,
+    alignSelf: "center",
     gap: 12,
     position: "relative",
-  },
-  containerWide: {
-    width: "50%",
-    alignSelf: "center",
   },
   card: {
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#D7D1C2",
-    backgroundColor: "#fff",
+    borderColor: palette.border,
+    backgroundColor: palette.backgroundElevated,
     padding: 12,
     gap: 0,
   },
   cardMuted: {
-    backgroundColor: "#F2EEE3",
+    backgroundColor: palette.surfaceInset,
   },
   optionalCard: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#D7D1C2",
-    backgroundColor: "#fff",
+    borderColor: palette.border,
+    backgroundColor: palette.backgroundElevated,
     padding: 12,
     gap: 8,
   },
   cardError: {
-    borderColor: "#8A3220",
-    backgroundColor: "#F4E7E1",
+    borderColor: "#ef4444",
+    backgroundColor: "rgba(220, 38, 38, 0.12)",
   },
   noticeStack: {
     gap: 6,
@@ -1703,17 +1854,17 @@ const styles = StyleSheet.create({
   collapseLabel: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#0F140E",
+    color: palette.text,
   },
   divider: {
     height: 1,
-    backgroundColor: "#D7D1C2",
+    backgroundColor: palette.border,
     marginVertical: 6,
   },
   sectionTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#0F140E",
+    color: palette.text,
   },
   logScreenStack: {
     gap: 16,
@@ -1727,8 +1878,8 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: "#D7D1C2",
-    backgroundColor: "#FFFFFF",
+    borderColor: palette.border,
+    backgroundColor: palette.backgroundElevated,
     paddingHorizontal: 16,
     paddingVertical: 16,
     minHeight: 148,
@@ -1752,10 +1903,10 @@ const styles = StyleSheet.create({
     backgroundColor: "#EEF3E6",
   },
   logActionIconVitality: {
-    backgroundColor: "#E7EED7",
+    backgroundColor: "#CCFBF1",
   },
   logActionIconLabel: {
-    color: "#3C6B3C",
+    color: "#7CC07C",
     fontSize: 18,
     fontWeight: "700",
     lineHeight: 18,
@@ -1767,7 +1918,7 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   logActionTitle: {
-    color: "#0F140E",
+    color: palette.text,
     fontSize: 15,
     fontWeight: "800",
     lineHeight: 19,
@@ -1810,33 +1961,33 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   logFeedEyebrow: {
-    color: "#5F695C",
+    color: palette.textMuted,
     fontSize: 12,
     letterSpacing: 1.3,
     fontWeight: "700",
     textTransform: "uppercase",
   },
   logFeedTitle: {
-    color: "#0F140E",
+    color: palette.text,
     fontSize: 24,
     fontWeight: "800",
   },
   logEmptyState: {
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: "#D7D1C2",
+    borderColor: palette.border,
     borderStyle: "dashed",
-    backgroundColor: "#F2EEE3",
+    backgroundColor: palette.surfaceInset,
     padding: 18,
     gap: 6,
   },
   logEmptyTitle: {
-    color: "#0F140E",
+    color: palette.text,
     fontSize: 18,
     fontWeight: "700",
   },
   logEmptyBody: {
-    color: "#5F695C",
+    color: palette.textMuted,
     fontSize: 15,
     lineHeight: 22,
   },
@@ -1857,7 +2008,7 @@ const styles = StyleSheet.create({
   calendarLegendLabel: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#5F695C",
+    color: "#475569",
   },
   calendarToggleRow: {
     flexDirection: "row",
@@ -1867,19 +2018,19 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "#D7D1C2",
+    borderColor: palette.border,
     paddingVertical: 8,
     alignItems: "center",
-    backgroundColor: "#fff",
+    backgroundColor: palette.backgroundElevated,
   },
   calendarToggleChipActive: {
-    borderColor: "#0F140E",
-    backgroundColor: "#0F140E",
+    borderColor: "#0f172a",
+    backgroundColor: "#0f172a",
   },
   calendarToggleLabel: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#5F695C",
+    color: "#475569",
   },
   calendarToggleLabelActive: {
     color: "#fff",
@@ -1900,15 +2051,15 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#D7D1C2",
+    borderColor: palette.border,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#fff",
+    backgroundColor: palette.backgroundElevated,
   },
   calendarNavLabel: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#0F140E",
+    color: "#0f172a",
   },
   calendarWeekdayRow: {
     flexDirection: "row",
@@ -1923,14 +2074,14 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#D7D1C2",
-    backgroundColor: "#fff",
+    borderColor: palette.border,
+    backgroundColor: palette.backgroundElevated,
     paddingVertical: 10,
     alignItems: "center",
     gap: 4,
   },
   calendarWeekCellSelected: {
-    borderColor: "#3C6B3C",
+    borderColor: "#447744",
     backgroundColor: "#EEF3E6",
   },
   calendarWeekday: {
@@ -1946,15 +2097,15 @@ const styles = StyleSheet.create({
     color: "#5F695C",
   },
   calendarWeekdaySelected: {
-    color: "#0F140E",
+    color: "#0f172a",
   },
   calendarGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#D7D1C2",
-    backgroundColor: "#fff",
+    borderColor: palette.border,
+    backgroundColor: palette.backgroundElevated,
     overflow: "hidden",
   },
   calendarCell: {
@@ -1965,11 +2116,11 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     borderRightWidth: 1,
     borderBottomWidth: 1,
-    borderColor: "#D7D1C2",
-    backgroundColor: "#fff",
+    borderColor: palette.border,
+    backgroundColor: palette.backgroundElevated,
   },
   calendarCellOutside: {
-    backgroundColor: "#F2EEE3",
+    backgroundColor: palette.surfaceInset,
   },
   calendarCellSelected: {
     backgroundColor: "#EEF3E6",
@@ -1977,16 +2128,16 @@ const styles = StyleSheet.create({
   calendarDate: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#0F140E",
+    color: "#0f172a",
   },
   calendarDateOutside: {
-    color: "#5F695C",
+    color: "#94A3B8",
   },
   calendarDateToday: {
-    color: "#3C6B3C",
+    color: "#447744",
   },
   calendarDateSelected: {
-    color: "#0F140E",
+    color: "#0f172a",
   },
   calendarMarker: {
     flexDirection: "row",
@@ -2000,32 +2151,32 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: "#3C6B3C",
+    backgroundColor: "#447744",
   },
   calendarDotMonthly: {
-    backgroundColor: "#3C6B3C",
+    backgroundColor: "#447744",
   },
   calendarDotVitality: {
-    backgroundColor: "#447744",
+    backgroundColor: "#16a34a",
   },
   calendarCount: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#0F140E",
+    color: "#0f172a",
   },
   calendarDetailCard: {
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#D7D1C2",
-    backgroundColor: "#fff",
+    borderColor: palette.border,
+    backgroundColor: palette.backgroundElevated,
     padding: 12,
     gap: 8,
   },
   calendarLogItem: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#D7D1C2",
-    backgroundColor: "#F2EEE3",
+    borderColor: palette.border,
+    backgroundColor: palette.surfaceInset,
     padding: 10,
     gap: 4,
   },
@@ -2052,34 +2203,34 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   logTypePillMonthly: {
-    borderColor: "#3C6B3C",
+    borderColor: "#447744",
     backgroundColor: "#EEF3E6",
   },
   logTypePillVitality: {
-    borderColor: "#447744",
-    backgroundColor: "#E7EED7",
+    borderColor: "#16a34a",
+    backgroundColor: "#dcfce7",
   },
   logTypePillLabel: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#0F140E",
+    color: "#0f172a",
   },
   calendarActionButton: {
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "#C7D8AF",
+    borderColor: "#CBD5F5",
     paddingHorizontal: 10,
     paddingVertical: 4,
-    backgroundColor: "#fff",
+    backgroundColor: palette.backgroundElevated,
   },
   calendarActionButtonPrimary: {
-    borderColor: "#0F140E",
-    backgroundColor: "#0F140E",
+    borderColor: "#0f172a",
+    backgroundColor: "#0f172a",
   },
   calendarActionLabel: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#0F140E",
+    color: "#0f172a",
   },
   calendarActionLabelPrimary: {
     fontSize: 16,
@@ -2105,17 +2256,17 @@ const styles = StyleSheet.create({
   calendarScoreText: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#0F140E",
+    color: "#0f172a",
   },
   calendarInfoButton: {
     width: 20,
     height: 20,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#C7D8AF",
+    borderColor: "#CBD5F5",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F2EEE3",
+    backgroundColor: palette.surfaceInset,
   },
   calendarInfoOverlay: {
     flex: 1,
@@ -2124,7 +2275,7 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   calendarInfoCard: {
-    backgroundColor: "#fff",
+    backgroundColor: palette.backgroundElevated,
     borderRadius: 16,
     padding: 16,
     gap: 12,
@@ -2138,8 +2289,8 @@ const styles = StyleSheet.create({
   dosageResultHero: {
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#D5E4C0",
-    backgroundColor: "#EEF3E6",
+    borderColor: "#A7F3D0",
+    backgroundColor: "#ECFDF5",
     paddingHorizontal: 16,
     paddingVertical: 18,
     alignItems: "center",
@@ -2148,13 +2299,13 @@ const styles = StyleSheet.create({
   dosageResultValue: {
     fontSize: 24,
     fontWeight: "800",
-    color: "#2E5530",
+    color: "#065F46",
     textAlign: "center",
   },
   vitalityResultValue: {
     fontSize: 22,
     fontWeight: "800",
-    color: "#0F140E",
+    color: "#0f172a",
     textAlign: "center",
   },
   vitalityResultPending: {
@@ -2162,11 +2313,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   modalWide: {
-    width: "50%",
+    width: "100%",
+    maxWidth: SHEET_MAX_WIDTH,
     alignSelf: "center",
   },
   vitalitySheetWide: {
-    width: "50%",
+    width: "100%",
+    maxWidth: SHEET_MAX_WIDTH,
     alignSelf: "center",
   },
   calendarInfoBandRow: {
@@ -2190,22 +2343,22 @@ const styles = StyleSheet.create({
   rangeChip: {
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "#D7D1C2",
+    borderColor: palette.border,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    backgroundColor: "#fff",
+    backgroundColor: palette.backgroundElevated,
   },
   rangeChipActive: {
-    borderColor: "#3C6B3C",
+    borderColor: "#447744",
     backgroundColor: "#EEF3E6",
   },
   rangeLabel: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#5F695C",
+    color: "#475569",
   },
   rangeLabelActive: {
-    color: "#0F140E",
+    color: "#0f172a",
   },
   insightGrid: {
     flexDirection: "row",
@@ -2217,8 +2370,8 @@ const styles = StyleSheet.create({
     flexBasis: "45%",
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#D7D1C2",
-    backgroundColor: "#fff",
+    borderColor: palette.border,
+    backgroundColor: palette.backgroundElevated,
     padding: 12,
     gap: 4,
   },
@@ -2233,18 +2386,18 @@ const styles = StyleSheet.create({
   insightValue: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#0F140E",
+    color: "#0f172a",
   },
   insightMeta: {
     fontSize: 15,
     lineHeight: 21,
-    color: "#5F695C",
+    color: "#475569",
   },
   chartCard: {
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#D7D1C2",
-    backgroundColor: "#fff",
+    borderColor: palette.border,
+    backgroundColor: palette.backgroundElevated,
     padding: 12,
     gap: 12,
   },
@@ -2266,18 +2419,18 @@ const styles = StyleSheet.create({
   },
   legendLabel: {
     fontSize: 16,
-    color: "#5F695C",
+    color: "#475569",
     fontWeight: "600",
   },
   axisLabel: {
     fontSize: 16,
-    color: "#5F695C",
+    color: "#94A3B8",
   },
   insightPanel: {
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#D7D1C2",
-    backgroundColor: "#F2EEE3",
+    borderColor: palette.border,
+    backgroundColor: palette.surfaceInset,
     padding: 12,
     gap: 6,
   },
@@ -2292,61 +2445,65 @@ const styles = StyleSheet.create({
   },
   bulletGlyph: {
     fontSize: 16,
-    color: "#0F140E",
+    color: palette.text,
     marginTop: 2,
   },
   bulletGlyphSubtle: {
-    color: "#5F695C",
+    color: palette.textMuted,
   },
   bulletText: {
     flex: 1,
     fontSize: 16,
-    color: "#0F140E",
+    color: palette.text,
   },
   bulletTextSubtle: {
-    color: "#5F695C",
+    color: palette.textMuted,
   },
   input: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#D7D1C2",
-    backgroundColor: "#fff",
+    borderColor: palette.border,
+    backgroundColor: palette.backgroundElevated,
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 16,
-    color: "#0F140E",
+    color: palette.text,
   },
   inputError: {
-    borderColor: "#8A3220",
-    backgroundColor: "#F4E7E1",
+    borderColor: "#ef4444",
+    backgroundColor: "rgba(220, 38, 38, 0.12)",
   },
   pickerButton: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#D7D1C2",
-    backgroundColor: "#fff",
+    borderColor: palette.border,
+    backgroundColor: palette.backgroundElevated,
     paddingHorizontal: 16,
     paddingVertical: 12,
     minHeight: 48,
     justifyContent: "center",
   },
+  pickerButtonCompact: {
+    paddingVertical: 10,
+    minHeight: 44,
+  },
   pickerButtonError: {
-    borderColor: "#8A3220",
-    backgroundColor: "#F4E7E1",
+    borderColor: "#ef4444",
+    backgroundColor: "rgba(220, 38, 38, 0.12)",
   },
   pickerButtonValue: {
     fontSize: 16,
-    color: "#0F140E",
+    color: palette.text,
   },
   pickerButtonPlaceholder: {
     fontSize: 16,
-    color: "#5F695C",
+    color: palette.textMuted,
   },
   iosPicker: {
     marginBottom: 6,
   },
   pickerNavIcon: {
-    color: "#0F140E",
+    color: palette.text,
     fontSize: 18,
     fontWeight: "700",
     lineHeight: 18,
@@ -2354,19 +2511,46 @@ const styles = StyleSheet.create({
   inputBare: {
     paddingVertical: 10,
     fontSize: 16,
-    color: "#0F140E",
+    color: palette.text,
   },
   primaryButton: {
     borderRadius: 12,
-    backgroundColor: "#0F140E",
+    backgroundColor: "#0f172a",
     paddingVertical: 14,
     marginTop: 6,
+  },
+  primaryButtonCompact: {
+    paddingVertical: 12,
+    marginTop: 2,
   },
   primaryLabel: {
     color: "#fff",
     fontSize: 16,
     fontWeight: "700",
     textAlign: "center",
+  },
+  shareButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: "#0f172a",
+    backgroundColor: "transparent",
+    paddingVertical: 12,
+    marginTop: 8,
+  },
+  shareLabel: {
+    color: "#0f172a",
+    fontSize: 16,
+    fontWeight: "700",
+    textAlign: "center",
+  },
+  shareCardHost: {
+    position: "absolute",
+    left: -9999,
+    top: 0,
   },
   noticeText: {
     marginTop: 10,
@@ -2384,25 +2568,12 @@ const styles = StyleSheet.create({
   },
   noticeLink: {
     fontSize: 13,
-    color: "#3C6B3C",
+    color: "#7CC07C",
     fontWeight: "600",
   },
   noticeDivider: {
     fontSize: 11,
-    color: "#5F695C",
-  },
-  secondaryButton: {
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#C7D8AF",
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    backgroundColor: "#fff",
-  },
-  secondaryLabel: {
-    color: "#0F140E",
-    fontSize: 16,
-    fontWeight: "700",
+    color: "#94A3B8",
   },
   buttonDisabled: {
     opacity: 0.4,
@@ -2414,10 +2585,10 @@ const styles = StyleSheet.create({
   },
   sliderBlockError: {
     borderWidth: 1,
-    borderColor: "#8A3220",
+    borderColor: "#ef4444",
     borderRadius: 12,
     padding: 8,
-    backgroundColor: "#fff",
+    backgroundColor: palette.backgroundElevated,
   },
   sliderHeader: {
     flexDirection: "row",
@@ -2452,7 +2623,7 @@ const styles = StyleSheet.create({
   },
   labelSubtle: {
     fontSize: 16,
-    color: "#5F695C",
+    color: palette.textMuted,
   },
   sliderHeaderActions: {
     flexDirection: "row",
@@ -2465,10 +2636,10 @@ const styles = StyleSheet.create({
     height: 20,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#C7D8AF",
+    borderColor: "#CBD5F5",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F2EEE3",
+    backgroundColor: palette.surfaceInset,
   },
   hintFloating: {
     position: "absolute",
@@ -2478,15 +2649,15 @@ const styles = StyleSheet.create({
     maxWidth: 260,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#C7D8AF",
-    backgroundColor: "#EEF3E6",
+    borderColor: "#CBD5F5",
+    backgroundColor: "#EEF2FF",
     paddingHorizontal: 10,
     paddingVertical: 8,
     gap: 6,
   },
   hintText: {
     fontSize: 16,
-    color: "#0F140E",
+    color: "#1e1b4b",
   },
   hintClose: {
     alignSelf: "flex-start",
@@ -2494,24 +2665,24 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "#C7D8AF",
-    backgroundColor: "#fff",
+    borderColor: "#CBD5F5",
+    backgroundColor: palette.backgroundElevated,
   },
   hintCloseLabel: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#0F140E",
+    color: "#1e1b4b",
   },
   sliderValue: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#0F140E",
+    color: "#0f172a",
   },
   sliderValueButton: {
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "#D7D1C2",
-    backgroundColor: "#fff",
+    borderColor: palette.border,
+    backgroundColor: palette.backgroundElevated,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
@@ -2524,7 +2695,7 @@ const styles = StyleSheet.create({
   },
   sliderRail: {
     borderRadius: 999,
-    backgroundColor: "#D7D1C2",
+    backgroundColor: palette.border,
     position: "relative",
     justifyContent: "center",
   },
@@ -2539,10 +2710,10 @@ const styles = StyleSheet.create({
     position: "absolute",
     borderRadius: 999,
     borderWidth: 3,
-    backgroundColor: "#fff",
+    backgroundColor: palette.backgroundElevated,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#0F140E",
+    shadowColor: "#0f172a",
     shadowOpacity: 0.15,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 3 },
@@ -2554,7 +2725,7 @@ const styles = StyleSheet.create({
   sliderThumbValue: {
     fontSize: 10,
     fontWeight: "800",
-    color: "#0F140E",
+    color: "#0f172a",
     textAlign: "center",
   },
   sliderThumbValueLarge: {
@@ -2585,15 +2756,15 @@ const styles = StyleSheet.create({
   clearButton: {
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "#D7D1C2",
+    borderColor: palette.border,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    backgroundColor: "#fff",
+    backgroundColor: palette.backgroundElevated,
   },
   clearLabel: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#5F695C",
+    color: "#475569",
   },
   clearSpacer: {
     width: 56,
@@ -2605,7 +2776,7 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   manualEntryCard: {
-    backgroundColor: "#fff",
+    backgroundColor: palette.backgroundElevated,
     borderRadius: 16,
     padding: 16,
     gap: 12,
@@ -2617,12 +2788,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 18,
-    color: "#0F140E",
-    backgroundColor: "#fff",
+    color: "#0f172a",
+    backgroundColor: palette.surfaceInset,
     textAlign: "center",
   },
   manualEntryInputError: {
-    borderColor: "#8A3220",
+    borderColor: "#ef4444",
   },
   manualEntryActions: {
     flexDirection: "row",
@@ -2632,19 +2803,19 @@ const styles = StyleSheet.create({
   manualEntryButton: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#D7D1C2",
-    backgroundColor: "#fff",
+    borderColor: palette.border,
+    backgroundColor: palette.backgroundElevated,
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
   manualEntryButtonLabel: {
-    color: "#5F695C",
+    color: "#475569",
     fontSize: 16,
     fontWeight: "700",
   },
   manualEntryButtonPrimary: {
     borderRadius: 12,
-    backgroundColor: "#0F140E",
+    backgroundColor: "#0f172a",
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
@@ -2660,34 +2831,34 @@ const styles = StyleSheet.create({
   },
   chipGroupError: {
     borderWidth: 1,
-    borderColor: "#8A3220",
+    borderColor: "#ef4444",
     borderRadius: 12,
     padding: 6,
-    backgroundColor: "#F4E7E1",
+    backgroundColor: "rgba(220, 38, 38, 0.12)",
   },
   chip: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#D7D1C2",
+    borderColor: palette.border,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    backgroundColor: "#fff",
+    backgroundColor: palette.backgroundElevated,
   },
   chipDisabled: {
     opacity: 0.5,
   },
   chipSelected: {
-    borderColor: "#3C6B3C",
+    borderColor: "#447744",
     backgroundColor: "#EEF3E6",
   },
   chipLabel: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#5F695C",
+    color: "#475569",
     textTransform: "capitalize",
   },
   chipLabelSelected: {
-    color: "#0F140E",
+    color: "#0f172a",
   },
   logHeaderRow: {
     flexDirection: "row",
@@ -2699,13 +2870,216 @@ const styles = StyleSheet.create({
     marginTop: 10,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#D7D1C2",
+    borderColor: palette.border,
     padding: 12,
     gap: 8,
-    backgroundColor: "#fff",
+    backgroundColor: palette.backgroundElevated,
+  },
+  vitalityEntryContent: {
+    gap: 12,
+    paddingBottom: 8,
+  },
+  vitalityEntryContentCompact: {
+    gap: 10,
+  },
+  vitalityEntryShell: {
+    gap: 14,
+  },
+  vitalityEntryShellCompact: {
+    gap: 12,
+  },
+  vitalityIntroCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.backgroundElevated,
+    padding: 14,
+    gap: 12,
+  },
+  vitalityIntroCardCompact: {
+    padding: 12,
+    gap: 10,
+  },
+  vitalityIntroHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  vitalityIntroActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flexShrink: 0,
+  },
+  vitalityIntroHeaderCopy: {
+    flex: 1,
+    gap: 4,
+  },
+  vitalityIntroEyebrow: {
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+    color: "#7CC07C",
+  },
+  vitalityIntroTitle: {
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: "800",
+    color: "#0f172a",
+  },
+  vitalityIntroTitleCompact: {
+    fontSize: 20,
+    lineHeight: 24,
+  },
+  vitalityIntroBody: {
+    fontSize: 15,
+    lineHeight: 21,
+    color: "#475569",
+  },
+  vitalityIntroBodyCompact: {
+    fontSize: 14,
+    lineHeight: 19,
+  },
+  learnMoreButton: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#C7D8AF",
+    backgroundColor: "#EEF3E6",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  learnMoreButtonLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#2E5530",
+  },
+  vitalityFactGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  vitalityFactGridCompact: {
+    gap: 6,
+  },
+  vitalityFactChip: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#D5E4C0",
+    backgroundColor: "#EEF3E6",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  vitalityFactChipCompact: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  vitalityFactLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#0f172a",
+  },
+  latestVitalityEyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.7,
+    textTransform: "uppercase",
+    color: "#0f172a",
+  },
+  latestVitalityDate: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: palette.textMuted,
+  },
+  latestVitalityCard: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.surfaceInset,
+    padding: 12,
+    gap: 6,
+  },
+  latestVitalityCardCompact: {
+    padding: 10,
+    gap: 4,
+  },
+  latestVitalityHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  latestVitalityCopy: {
+    flex: 1,
+    gap: 4,
+  },
+  latestVitalityRing: {
+    alignItems: "center",
+    marginTop: 4,
+  },
+  latestVitalityBars: {
+    width: "100%",
+    marginTop: 4,
+  },
+  latestVitalityEmpty: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.surfaceInset,
+    padding: 12,
+    gap: 4,
+  },
+  vitalityEntryDisclaimer: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: palette.textMuted,
+  },
+  vitalityEntryDisclaimerCompact: {
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  vitalityEntryFooter: {
+    gap: 4,
+    paddingHorizontal: 4,
+  },
+  vitalityEntryFooterCompact: {
+    gap: 2,
+  },
+  vitalityFooterNoticeText: {
+    marginTop: 0,
+  },
+  vitalityFooterNoticeLinks: {
+    marginTop: 2,
   },
   detailsRings: {
     paddingTop: 6,
+  },
+  detailsActionRow: {
+    width: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingTop: 2,
+  },
+  detailsActionButton: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#7CC07C",
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    backgroundColor: palette.backgroundElevated,
+  },
+  detailsActionContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  detailsActionLabel: {
+    color: "#7CC07C",
+    fontSize: 15,
+    fontWeight: "700",
+    textAlign: "center",
   },
   detailsHeader: {
     flexDirection: "row",
@@ -2730,27 +3104,21 @@ const styles = StyleSheet.create({
     height: 20,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#C7D8AF",
+    borderColor: palette.border,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F2EEE3",
+    backgroundColor: palette.surfaceInset,
   },
   detailsScore: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#0F140E",
-    backgroundColor: "#F2EEE3",
+    color: palette.text,
+    backgroundColor: palette.surfaceInset,
     borderWidth: 1,
-    borderColor: "#D7D1C2",
+    borderColor: palette.border,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 999,
-  },
-  detailsFooterRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
   },
   checkinOverlay: {
     flex: 1,
@@ -2778,12 +3146,16 @@ const styles = StyleSheet.create({
     zIndex: 20,
   },
   checkinSheet: {
-    backgroundColor: "#F2EEE3",
+    backgroundColor: palette.backgroundElevated,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 16,
     gap: 12,
     maxHeight: "92%",
+  },
+  checkinSheetCompact: {
+    padding: 14,
+    gap: 10,
   },
   checkinTitleRow: {
     flexDirection: "row",
@@ -2791,13 +3163,14 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 12,
   },
-  checkinTitleSpacer: {
+  checkinTitleCopy: {
     flex: 1,
+    gap: 2,
   },
   checkinTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#0F140E",
+    color: palette.text,
   },
   checkinContent: {
     gap: 16,
@@ -2809,8 +3182,8 @@ const styles = StyleSheet.create({
   dateSheetPickerCard: {
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#D7D1C2",
-    backgroundColor: "#fff",
+    borderColor: palette.border,
+    backgroundColor: palette.backgroundElevated,
     padding: 14,
     marginTop: 4,
   },
@@ -2830,7 +3203,7 @@ const styles = StyleSheet.create({
   },
   scoreSheetSaveButton: {
     borderRadius: 999,
-    backgroundColor: "#0F140E",
+    backgroundColor: "#0f172a",
     paddingHorizontal: 14,
     paddingVertical: 7,
   },
@@ -2846,46 +3219,46 @@ const styles = StyleSheet.create({
   scoreSheetSummary: {
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#DDE8CB",
+    borderColor: "#D5E4C0",
     backgroundColor: "#EEF3E6",
     padding: 14,
     gap: 4,
   },
   scoreSheetSummaryValue: {
-    color: "#0F140E",
+    color: "#0f172a",
     fontSize: 18,
     fontWeight: "800",
   },
   scoreSheetSummaryBody: {
-    color: "#5F695C",
+    color: "#334155",
     fontSize: 15,
     lineHeight: 22,
   },
   closeButton: {
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "#C7D8AF",
+    borderColor: "#CBD5F5",
     paddingHorizontal: 12,
     paddingVertical: 6,
-    backgroundColor: "#fff",
+    backgroundColor: palette.backgroundElevated,
   },
   closeLabel: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#0F140E",
+    color: palette.text,
   },
   clearAllButton: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#D8B7AE",
+    borderColor: "#FECACA",
     paddingHorizontal: 14,
     paddingVertical: 12,
-    backgroundColor: "#F4E7E1",
+    backgroundColor: "#FEF2F2",
   },
   clearAllLabel: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#8A3220",
+    color: "#b91c1c",
   },
   stackLg: {
     gap: 16,
@@ -2916,19 +3289,19 @@ const styles = StyleSheet.create({
   fieldLabel: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#0F140E",
+    color: palette.text,
   },
   bodyText: {
     fontSize: 16,
-    color: "#0F140E",
+    color: palette.text,
   },
   bodySubtle: {
     fontSize: 16,
-    color: "#5F695C",
+    color: palette.textMuted,
   },
   disclaimerText: {
     fontSize: 16,
-    color: "#5F695C",
+    color: palette.textMuted,
     marginTop: 6,
   },
   vitalityCta: {
@@ -2943,13 +3316,13 @@ const styles = StyleSheet.create({
   vitalityCtaTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#0F140E",
+    color: "#0f172a",
     textAlign: "center",
   },
   vitalityCtaBody: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#0F140E",
+    color: "#0f172a",
     textAlign: "center",
   },
   infoOverlay: {
@@ -2964,7 +3337,7 @@ const styles = StyleSheet.create({
     zIndex: 30,
   },
   infoCard: {
-    backgroundColor: "#fff",
+    backgroundColor: palette.backgroundElevated,
     borderRadius: 16,
     padding: 16,
     gap: 12,
@@ -2981,7 +3354,7 @@ const styles = StyleSheet.create({
   infoTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#0F140E",
+    color: palette.text,
   },
   vitalityScale: {
     gap: 10,
@@ -3010,10 +3383,22 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 16,
-    color: "#8A3220",
+    color: palette.dangerText,
   },
   fieldErrorText: {
     fontSize: 16,
-    color: "#8A3220",
+    color: palette.dangerText,
   },
 });
+
+const themedStyles = {
+  light: createStyles(lightPalette),
+  dark: createStyles(darkPalette),
+} as const;
+
+// Module-private subcomponents render only beneath TLogScreen, which
+// subscribes to the theme and syncs these bindings at render time.
+// eslint-disable-next-line prefer-const
+let palette: AppPalette = darkPalette;
+// eslint-disable-next-line prefer-const
+let styles = themedStyles.dark;

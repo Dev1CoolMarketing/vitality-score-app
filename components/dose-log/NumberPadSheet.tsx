@@ -8,7 +8,8 @@ import {
   View,
 } from 'react-native';
 
-import { brandPalette } from '@tshots/design-system';
+import { darkPalette, lightPalette, type AppPalette } from '@/lib/theme/appTheme';
+import { useAppTheme } from '@/hooks/useAppTheme';
 
 type NumberPadSheetProps = {
   errorMessage?: string;
@@ -31,6 +32,10 @@ export default function NumberPadSheet({
   value,
   visible,
 }: NumberPadSheetProps) {
+  const { palette: themePalette, resolvedTheme } = useAppTheme();
+  // Render-time sync: see the module bindings at the end of the file.
+  palette = themePalette;
+  styles = themedStyles[resolvedTheme];
   const inputRef = useRef<TextInput | null>(null);
 
   useEffect(() => {
@@ -89,7 +94,8 @@ export default function NumberPadSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (palette: AppPalette) =>
+  StyleSheet.create({
   overlay: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -101,7 +107,7 @@ const styles = StyleSheet.create({
   sheet: {
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    backgroundColor: brandPalette.surface,
+    backgroundColor: palette.surface,
     paddingHorizontal: 16,
     paddingTop: 10,
     paddingBottom: 20,
@@ -112,7 +118,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 5,
     borderRadius: 999,
-    backgroundColor: brandPalette.border,
+    backgroundColor: palette.border,
   },
   header: {
     flexDirection: 'row',
@@ -121,46 +127,46 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   title: {
-    color: brandPalette.text,
+    color: palette.text,
     fontSize: 19,
     fontWeight: '800',
   },
   closeButton: {
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: brandPalette.border,
-    backgroundColor: brandPalette.surface,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
   closeLabel: {
-    color: brandPalette.text,
+    color: palette.text,
     fontSize: 15,
     fontWeight: '700',
   },
   hint: {
-    color: brandPalette.textMuted,
+    color: palette.textMuted,
     fontSize: 14,
     lineHeight: 20,
   },
   input: {
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: brandPalette.border,
-    backgroundColor: brandPalette.surface,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
     paddingHorizontal: 18,
     paddingVertical: 16,
-    color: brandPalette.text,
+    color: palette.text,
     fontSize: 28,
     fontWeight: '700',
     textAlign: 'center',
   },
   inputError: {
-    borderColor: brandPalette.danger,
-    backgroundColor: '#F4E7E1',
+    borderColor: palette.danger,
+    backgroundColor: '#FFF1F2',
   },
   errorText: {
-    color: brandPalette.danger,
+    color: palette.dangerText,
     fontSize: 14,
     lineHeight: 20,
   },
@@ -169,11 +175,23 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: brandPalette.primary,
+    backgroundColor: palette.primary,
   },
   primaryLabel: {
-    color: brandPalette.surface,
+    color: palette.surface,
     fontSize: 16,
     fontWeight: '700',
   },
 });
+
+const themedStyles = {
+  light: createStyles(lightPalette),
+  dark: createStyles(darkPalette),
+} as const;
+
+// Module-private helpers render only beneath the default export, which
+// subscribes to the theme and syncs these bindings at render time.
+// eslint-disable-next-line prefer-const
+let palette: AppPalette = darkPalette;
+// eslint-disable-next-line prefer-const
+let styles = themedStyles.dark;

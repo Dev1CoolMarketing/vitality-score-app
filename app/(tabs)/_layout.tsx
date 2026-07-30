@@ -1,12 +1,16 @@
 import { Tabs, usePathname, useRouter } from 'expo-router';
 import React, { useEffect, useMemo } from 'react';
-import { Platform, useWindowDimensions } from 'react-native';
+import { Platform, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { TrendingUp } from 'lucide-react-native';
+
 import { HapticTab } from '@/components/HapticTab';
+import { NavBar } from '@/components/NavBar';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import TabBarBackground from '@/components/ui/TabBarBackground';
 import { useAuth } from '@/hooks/useAuth';
+import { useAppTheme } from '@/hooks/useAppTheme';
 import { useNotifications } from '@/hooks/useNotifications';
 
 export default function TabLayout() {
@@ -15,6 +19,7 @@ export default function TabLayout() {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { status, user } = useAuth();
+  const { palette } = useAppTheme();
   const { unreadCount } = useNotifications();
   const onboardingHref = useMemo(
     () => ({
@@ -38,14 +43,14 @@ export default function TabLayout() {
   const showTabLabels = Platform.OS !== 'web' || isWebMobile;
   const iosBottomPadding = Math.max(2, insets.bottom - 1);
   const baseTabBarStyle = {
-    backgroundColor: '#fff',
-    borderTopColor: '#D7D1C2',
+    backgroundColor: palette.backgroundElevated,
+    borderTopColor: palette.border,
     minHeight: 68,
     paddingHorizontal: 16,
     paddingBottom: Platform.OS === 'ios' ? iosBottomPadding : 8,
     paddingTop: Platform.OS === 'ios' ? 4 : 5,
-    shadowColor: '#0F140E',
-    shadowOpacity: 0.06,
+    shadowColor: palette.shadow,
+    shadowOpacity: 0.24,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: -2 },
     elevation: 6,
@@ -73,11 +78,14 @@ export default function TabLayout() {
   });
 
   return (
-    <Tabs
+    <View style={{ flex: 1, backgroundColor: palette.background }}>
+      {/* Rendered here rather than as the Stack's `header`, which only showed on web. */}
+      <NavBar />
+      <Tabs
       screenOptions={{
-        tabBarActiveTintColor: '#3C6B3C',
+        tabBarActiveTintColor: palette.accent,
         tabBarActiveBackgroundColor: undefined,
-        tabBarInactiveTintColor: '#5F695C',
+        tabBarInactiveTintColor: palette.textMuted,
         headerShown: false,
         tabBarShowLabel: showTabLabels,
         tabBarBackground: TabBarBackground,
@@ -112,8 +120,18 @@ export default function TabLayout() {
           tabBarButton: HapticTab,
           tabBarAccessibilityLabel: 'Track tab',
           tabBarIcon: ({ color, focused }) => (
-            <IconSymbol size={28} name="waveform.path.ecg" color={focused ? '#3C6B3C' : color} />
+            <IconSymbol size={28} name="waveform.path.ecg" color={focused ? palette.accent : color} />
           ),
+        }}
+      />
+      <Tabs.Screen
+        name="trends"
+        options={{
+          title: 'Trends',
+          tabBarLabel: 'Trends',
+          tabBarButton: HapticTab,
+          tabBarAccessibilityLabel: 'Trends tab',
+          tabBarIcon: ({ color }) => <TrendingUp color={color} size={26} />,
         }}
       />
       <Tabs.Screen
@@ -124,7 +142,7 @@ export default function TabLayout() {
           tabBarAccessibilityLabel: 'Settings tab',
           tabBarBadge: moreTabBadge,
           tabBarBadgeStyle: {
-            backgroundColor: '#8A3220',
+            backgroundColor: palette.danger,
             color: '#FFFFFF',
             fontSize: 11,
             fontWeight: '800',
@@ -139,8 +157,11 @@ export default function TabLayout() {
       <Tabs.Screen name="privacy-policy" options={hiddenTabOptions} />
       <Tabs.Screen name="privacy-choices" options={hiddenTabOptions} />
       <Tabs.Screen name="accessibility" options={hiddenTabOptions} />
+      <Tabs.Screen name="medical-disclaimer" options={hiddenTabOptions} />
+      <Tabs.Screen name="assessment-summary" options={hiddenTabOptions} />
       <Tabs.Screen name="delete-account" options={hiddenTabOptions} />
       <Tabs.Screen name="notifications" options={hiddenTabOptions} />
-    </Tabs>
+      </Tabs>
+    </View>
   );
 }

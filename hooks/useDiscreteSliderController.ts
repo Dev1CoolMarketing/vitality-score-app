@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   PanResponder,
+  Platform,
   type GestureResponderHandlers,
+  type ViewStyle,
 } from 'react-native';
 
 import {
@@ -13,6 +15,14 @@ import {
 } from '@/lib/discreteSlider';
 
 type AnimatedScalar = Animated.AnimatedInterpolation<number> | number;
+
+/** Merge into the slider track's style on every screen that spreads
+    `panHandlers`: stops desktop browsers from hijacking the drag for text
+    selection and touch browsers from turning it into a scroll. */
+export const sliderTrackWebStyle: ViewStyle | null =
+  Platform.OS === 'web'
+    ? ({ touchAction: 'none', userSelect: 'none' } as unknown as ViewStyle)
+    : null;
 
 type UseDiscreteSliderControllerOptions = {
   enableHaptics?: boolean;
@@ -150,6 +160,8 @@ export function useDiscreteSliderController({
     }).start();
   }, [animatedRawValue, releaseSettleDurationMs]);
 
+  const dragStartXRef = useRef(0);
+
   const panResponder = useMemo(
     () =>
       PanResponder.create({
@@ -159,10 +171,14 @@ export function useDiscreteSliderController({
           animatedRawValue.stopAnimation();
           isDraggingRef.current = true;
           setIsDragging(true);
-          handleSetFromX(event.nativeEvent.locationX);
+          dragStartXRef.current = event.nativeEvent.locationX;
+          handleSetFromX(dragStartXRef.current);
         },
-        onPanResponderMove: (event) => {
-          handleSetFromX(event.nativeEvent.locationX);
+        // locationX is relative to whatever element sits under the pointer,
+        // which changes mid-drag on web (and whenever the pointer leaves the
+        // track). Anchor to the grant position and follow the global delta.
+        onPanResponderMove: (_event, gestureState) => {
+          handleSetFromX(dragStartXRef.current + gestureState.dx);
         },
         onPanResponderRelease: endDrag,
         onPanResponderTerminate: endDrag,

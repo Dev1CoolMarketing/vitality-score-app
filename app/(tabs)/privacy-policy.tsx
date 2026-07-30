@@ -9,6 +9,7 @@ import {
   LEGAL_PHONE,
   LEGAL_PRIVACY_ADDRESS_LINES,
 } from '@/lib/legalContent';
+import { TRADEMARK_NAME, VITALITY_WORD_LC } from '@/lib/branding';
 
 const DOMAIN = LEGAL_DOMAIN;
 const LAST_UPDATED = LEGAL_LAST_UPDATED_PRIVACY;
@@ -23,14 +24,14 @@ const sections: LegalSection[] = [
   {
     title: 'Who we are and what this Policy covers',
     paragraphs: [
-      `${DOMAIN} is a consumer app and web experience for finding hormone-care clinics and tracking personal wellness. This Policy explains how we collect, use, disclose, and protect personal information in the Vitality Score app, on ${DOMAIN}, and other public-facing channels we control. It does not replace medical advice. This Policy works together with our Terms of Use and our Accessibility statement. If anything here conflicts with those pages, those pages govern to the extent required by law.`,
+      `${DOMAIN} is a consumer app and web experience for finding hormone-care clinics and tracking personal wellness. This Policy explains how we collect, use, disclose, and protect personal information in the ${TRADEMARK_NAME} app, on ${DOMAIN}, and other public-facing channels we control. It does not replace medical advice. This Policy works together with our Terms of Use and our Accessibility statement. If anything here conflicts with those pages, those pages govern to the extent required by law.`,
     ],
   },
   {
     title: 'Scope: Website and marketing vs. clinical care (HIPAA/CMIA)',
     paragraphs: [
       joinLines(
-        'App and wellness tracking — Information you provide in the Vitality Score app (account details, favorites, and hormone tracking logs) is handled under this Privacy Policy and our Notice at Collection.',
+        `App and wellness tracking — Information you provide in the ${TRADEMARK_NAME} app (account details, favorites, and hormone tracking logs) is handled under this Privacy Policy and our Notice at Collection.`,
         '',
         'Website and marketing — Information you submit on our public website is treated as personal information under California law and handled under this Privacy Policy and our Notice at Collection.',
         '',
@@ -73,7 +74,7 @@ const sections: LegalSection[] = [
       ),
       joinLines(
         'Consumer health data (app)',
-        '• What: Hormone tracking logs (testosterone/estradiol, dosage, form factor), vitality scores, mood notes, sleep, stress, weight, and related wellness metrics you choose to enter.',
+        `• What: Hormone tracking logs (testosterone/estradiol, dosage, form factor), ${VITALITY_WORD_LC} scores, mood notes, sleep, stress, weight, and related wellness metrics you choose to enter.`,
         '• Why: Provide tracking features, history, and summaries in the app.',
         '• Source: You.',
         '• Disclosed to: Core service providers needed to operate the app (hosting, storage). We do not share health data with advertising partners.',
@@ -118,7 +119,7 @@ const sections: LegalSection[] = [
       ),
       joinLines(
         'Sensitive personal information',
-        'We collect sensitive personal information in the app only when you choose to provide it (for example, hormone tracking logs, vitality scores, and optional precise location). We use sensitive personal information only for permitted purposes such as providing the app features you request, security, and compliance. If you would like to limit the use or disclosure of sensitive personal information beyond these permitted purposes, contact us using the methods below.',
+        `We collect sensitive personal information in the app only when you choose to provide it (for example, hormone tracking logs, ${VITALITY_WORD_LC} scores, and optional precise location). We use sensitive personal information only for permitted purposes such as providing the app features you request, security, and compliance. If you would like to limit the use or disclosure of sensitive personal information beyond these permitted purposes, contact us using the methods below.`,
       ),
     ],
   },

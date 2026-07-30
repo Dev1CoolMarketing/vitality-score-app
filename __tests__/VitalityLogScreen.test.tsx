@@ -3,6 +3,7 @@ import { act } from 'react-test-renderer';
 import { StyleSheet } from 'react-native';
 
 import VitalityLogScreen from '@/components/vitality/VitalityLogScreen';
+import { vitalityCategories } from '@/components/vitality/config';
 import { buildEmptyEnergyScores, vitalityMetricOrder } from '@/lib/vitality';
 
 const createProps = (viewportWidth = 1280) => ({
@@ -171,11 +172,58 @@ describe('VitalityLogScreen', () => {
     const props = createProps(390);
     const screen = render(<VitalityLogScreen {...props} />);
 
+    const sliderVisualStyle = StyleSheet.flatten(
+      screen.getByTestId('metric-erectionStrength-slider-visual').props.style,
+    );
+
+    expect(sliderVisualStyle.minHeight).toBeGreaterThanOrEqual(44);
+  });
+
+  it('expands the question-step drag area only above the footer', () => {
+    const props = createProps(390);
+    const screen = render(<VitalityLogScreen {...props} />);
+
+    const scrollStyle = StyleSheet.flatten(
+      screen.getByTestId('vitality-scroll').props.style,
+    );
+    const contentStyle = StyleSheet.flatten(
+      screen.getByTestId('vitality-scroll').props.contentContainerStyle,
+    );
+    const questionCardStyle = StyleSheet.flatten(
+      screen.getByTestId('vitality-question-card').props.style,
+    );
     const sliderStyle = StyleSheet.flatten(
       screen.getByTestId('metric-erectionStrength-slider').props.style,
     );
 
-    expect(sliderStyle.minHeight).toBeGreaterThanOrEqual(44);
+    expect(scrollStyle.flex).toBe(1);
+    expect(contentStyle.flexGrow).toBe(1);
+    expect(questionCardStyle.flex).toBe(1);
+    expect(sliderStyle.flex).toBe(1);
+    expect(screen.getByTestId('vitality-footer-nav')).toBeTruthy();
+    expect(screen.getByTestId('vitality-back')).toBeTruthy();
+    expect(screen.getByTestId('vitality-next')).toBeTruthy();
+  });
+
+  it('keeps skipped unanswered progress bars empty', () => {
+    const props = createProps();
+    const screen = render(<VitalityLogScreen {...props} />);
+
+    fireEvent.press(screen.getByTestId('vitality-progress-7'));
+
+    const skippedSegmentStyle = StyleSheet.flatten(
+      screen.getByTestId('vitality-progress-0').props.style,
+    );
+    const activeSegmentStyle = StyleSheet.flatten(
+      screen.getByTestId('vitality-progress-7').props.style,
+    );
+
+    expect(skippedSegmentStyle.backgroundColor).toBe(
+      vitalityCategories[0]?.accentTint,
+    );
+    expect(activeSegmentStyle.backgroundColor).toBe(
+      vitalityCategories[2]?.accentColor,
+    );
   });
 
   it('opens optional tracking options and toggles a preference', () => {
@@ -213,5 +261,20 @@ describe('VitalityLogScreen', () => {
       'includeSleep',
     );
     expect(screen.getByTestId('optional-tracking-option-includeSleep')).toBeTruthy();
+  });
+
+  it('keeps optional tracking on the non-expanded scroll layout', () => {
+    const props = createProps(390);
+    const screen = render(<VitalityLogScreen {...props} />);
+
+    advanceSteps(screen, 10);
+
+    const contentStyle = StyleSheet.flatten(
+      screen.getByTestId('vitality-scroll').props.contentContainerStyle,
+    );
+
+    expect(contentStyle.flexGrow).toBeUndefined();
+    expect(screen.queryByTestId('vitality-question-card')).toBeNull();
+    expect(screen.getByTestId('vitality-footer-nav')).toBeTruthy();
   });
 });

@@ -1,6 +1,5 @@
 import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import { useColorScheme } from '@/hooks/useColorScheme';
 import { readThemePreference, writeThemePreference, type AppThemeMode } from '@/lib/storage/themePreference';
 import { DARK_MODE_ENABLED, getAppPalette, type AppPalette } from '@/lib/theme/appTheme';
 
@@ -11,7 +10,7 @@ type AppThemeContextValue = {
   toggleTheme: () => Promise<void>;
 };
 
-const defaultTheme: AppThemeMode = 'light';
+const defaultTheme: AppThemeMode = 'dark';
 
 export const AppThemeContext = createContext<AppThemeContextValue>({
   palette: getAppPalette(defaultTheme),
@@ -25,9 +24,7 @@ type AppThemeProviderProps = {
 };
 
 export default function AppThemeProvider({ children }: AppThemeProviderProps) {
-  const systemColorScheme = useColorScheme();
-  const systemTheme: AppThemeMode = systemColorScheme === 'dark' ? 'dark' : 'light';
-  const [resolvedTheme, setResolvedTheme] = useState<AppThemeMode>(systemTheme);
+  const [resolvedTheme, setResolvedTheme] = useState<AppThemeMode>(defaultTheme);
   const [hasStoredPreference, setHasStoredPreference] = useState(false);
 
   useEffect(() => {
@@ -42,22 +39,22 @@ export default function AppThemeProvider({ children }: AppThemeProviderProps) {
           setHasStoredPreference(true);
           return;
         }
-        setResolvedTheme(systemTheme);
+        setResolvedTheme(defaultTheme);
       } catch {
         if (!active) return;
-        setResolvedTheme(systemTheme);
+        setResolvedTheme(defaultTheme);
       }
     })();
 
     return () => {
       active = false;
     };
-  }, [systemTheme]);
+  }, []);
 
   useEffect(() => {
     if (hasStoredPreference) return;
-    setResolvedTheme(systemTheme);
-  }, [hasStoredPreference, systemTheme]);
+    setResolvedTheme(defaultTheme);
+  }, [hasStoredPreference]);
 
   const setThemeMode = useCallback(async (mode: AppThemeMode) => {
     setResolvedTheme(mode);
@@ -73,8 +70,8 @@ export default function AppThemeProvider({ children }: AppThemeProviderProps) {
     await setThemeMode(resolvedTheme === 'dark' ? 'light' : 'dark');
   }, [resolvedTheme, setThemeMode]);
 
-  // While dark mode is disabled, always present the light theme to the app
-  // regardless of system setting or any stored preference.
+  // This guard lets dark mode be disabled centrally if a future migration
+  // requires it, without changing the persisted user preference.
   const effectiveTheme: AppThemeMode = DARK_MODE_ENABLED ? resolvedTheme : 'light';
 
   const value = useMemo(

@@ -1,3 +1,5 @@
+import { TRADEMARK_NAME } from '@/lib/branding';
+
 export type LegalLink = {
   label: string;
   route?: string;
@@ -6,6 +8,11 @@ export type LegalLink = {
 };
 
 export const LEGAL_LINKS: LegalLink[] = [
+  {
+    label: 'Medical Disclaimer & Sources',
+    route: '/medical-disclaimer',
+    description: 'Educational use, consult a doctor, and links to all medical sources.',
+  },
   {
     label: 'Privacy Policy',
     route: '/privacy-policy',
@@ -33,4 +40,4 @@ export const LEGAL_LINKS: LegalLink[] = [
   },
 ];
 
-export const LEGAL_COPYRIGHT = 'Copyright © 2025 Vitality Score™. All rights reserved.';
+export const LEGAL_COPYRIGHT = `Copyright © 2025 ${TRADEMARK_NAME}™. All rights reserved.`;

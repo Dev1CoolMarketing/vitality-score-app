@@ -1,13 +1,15 @@
-import { ActivityIndicator, Alert, Platform, Share, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { useEffect } from 'react';
 
 import AccountDetails from '../../components/Account';
 import { useAuth } from '@/hooks/useAuth';
 import { useLoginRedirect } from '@/hooks/useLoginRedirect';
+import { useAppTheme } from '@/hooks/useAppTheme';
 import { customersApi } from '@/lib/api/customers';
 import { usersApi } from '@/lib/api/users';
 
 export default function AccountPage() {
+  const { palette } = useAppTheme();
   const { status, user, logout, accessToken, refreshCustomerData, refreshSession } = useAuth();
   const { replaceLogin } = useLoginRedirect();
 
@@ -19,8 +21,8 @@ export default function AccountPage() {
 
   if (status === 'loading') {
     return (
-      <View className="flex-1 items-center justify-center bg-white">
-        <ActivityIndicator size="large" color="#0F140E" />
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.background }}>
+        <ActivityIndicator size="large" color={palette.accent} />
       </View>
     );
   }
@@ -70,26 +72,6 @@ export default function AccountPage() {
         await usersApi.deleteMe(accessToken);
         await logout();
         replaceLogin();
-      }}
-      onExportData={async () => {
-        if (!accessToken) return;
-        try {
-          const data = await usersApi.exportMe(accessToken);
-          const filename = `vitality-score-data-export-${new Date().toISOString().slice(0, 10)}.json`;
-          if (Platform.OS === 'web' && typeof document !== 'undefined') {
-            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const anchor = document.createElement('a');
-            anchor.href = url;
-            anchor.download = filename;
-            anchor.click();
-            URL.revokeObjectURL(url);
-          } else {
-            await Share.share({ message: JSON.stringify(data, null, 2) });
-          }
-        } catch {
-          Alert.alert('Export failed', 'We could not prepare your export right now. Please try again.');
-        }
       }}
     />
   );

@@ -12,10 +12,13 @@ import {
   View,
 } from 'react-native';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import VitalityCategoryProgressBars from '@/components/vitality/VitalityCategoryProgressBars';
 import { useAuth } from '@/hooks/useAuth';
 import type { OnboardingVitalityScore } from '@/lib/api/customers';
 import { resolveReturnTo } from '@/lib/returnTo';
+import { summarizeVitalityCategoryScores } from '@/lib/vitality';
 import { MINIMUM_SIGNUP_AGE, isAtLeastMinimumAge } from '@tshots/shared/auth';
+import { TRADEMARK_NAME } from '@/lib/branding';
 
 export default function OnboardingScreen() {
   const router = useRouter();
@@ -43,6 +46,13 @@ export default function OnboardingScreen() {
   }, [prefilledBirthYear]);
 
   const safeReturnTo = useMemo(() => resolveReturnTo(params.returnTo), [params.returnTo]);
+  const onboardingCategorySummaries = useMemo(
+    () =>
+      onboardingVitalityScore
+        ? summarizeVitalityCategoryScores(onboardingVitalityScore.scores)
+        : [],
+    [onboardingVitalityScore],
+  );
 
   if (status === 'unauthenticated') {
     return (
@@ -117,7 +127,7 @@ export default function OnboardingScreen() {
       >
         <View style={styles.cardShell}>
           <View style={styles.headingBlock}>
-            <Text style={styles.kicker}>Vitality Score</Text>
+            <Text style={styles.kicker}>{TRADEMARK_NAME}</Text>
             <Text style={styles.title}>Finish onboarding</Text>
             <Text style={styles.subtitle}>
               {status === 'loading'
@@ -208,7 +218,7 @@ export default function OnboardingScreen() {
             testID="onboarding-vitality-modal"
           >
             <Text style={styles.modalKicker}>Linked to your new account</Text>
-            <Text style={styles.modalTitle}>Your Vitality Score™</Text>
+            <Text style={styles.modalTitle}>Your {TRADEMARK_NAME}™</Text>
             <Text style={styles.modalBody}>
               We found a pre-signup score tied to your email and attached it to this new account.
             </Text>
@@ -238,6 +248,14 @@ export default function OnboardingScreen() {
                   <Text style={styles.scoreBandRange}>
                     {onboardingVitalityScore.band.rangeLabel}
                   </Text>
+                </View>
+
+                <View style={styles.categoryReviewCard}>
+                  <Text style={styles.categoryReviewTitle}>Category review</Text>
+                  <VitalityCategoryProgressBars
+                    categories={onboardingCategorySummaries}
+                    testIDPrefix="onboarding-vitality-category"
+                  />
                 </View>
 
                 <Text style={styles.helperText}>
@@ -423,6 +441,19 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     letterSpacing: 1.4,
+    textTransform: 'uppercase',
+    color: '#5F695C',
+  },
+  categoryReviewCard: {
+    gap: 12,
+    borderRadius: 20,
+    backgroundColor: '#F7F3EA',
+    padding: 16,
+  },
+  categoryReviewTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    letterSpacing: 1.2,
     textTransform: 'uppercase',
     color: '#5F695C',
   },

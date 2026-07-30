@@ -21,48 +21,66 @@ import {
 } from 'lucide-react-native';
 import { LineChart } from 'react-native-gifted-charts';
 
-import { brandPalette } from '@tshots/design-system';
+import { darkPalette, lightPalette, type AppPalette } from '@/lib/theme/appTheme';
+import { useAppTheme } from '@/hooks/useAppTheme';
 import { formFactorLabels, formFactorUnitLabels } from '@/components/dose-log/constants';
-import { findMetricDescriptor, vitalityCategories } from '@/components/vitality/config';
-import VitalityRingSummary from '@/components/vitality/VitalityRingSummary';
+import VitalityScoreHero from '@/components/vitality/VitalityScoreHero';
+import { TRADEMARK_NAME, VITALITY_WORD } from '@/lib/branding';
 
-import HormoneLevelsSection from '@/components/tracking/HormoneLevelsSection';
 import QuickCheckInRow from '@/components/tracking/QuickCheckInRow';
+import TodayLifestyleTiles, {
+  type LifestyleTileKey,
+} from '@/components/tracking/TodayLifestyleTiles';
 import WeeklyAveragesRow from '@/components/tracking/WeeklyAveragesRow';
-import type { HormoneReadingKey } from '@/lib/hormoneReadings';
+import {
+  DEFAULT_LIFESTYLE_GOALS,
+  type LifestyleGoals,
+  type TodayLifestyle,
+} from '@/lib/careTracking';
 import type { VitalityTrackingPreferences } from '@/lib/api/customers';
 import type { HormoneLog } from '@/lib/api/hormoneLogs';
 import {
   buildCalendarMonthCells,
-  buildHormoneLevelRows,
   buildRecentActivityItems,
   buildTrendSeries,
+  buildVitalityScoreTrendData,
   buildWeeklyAverageCards,
   formatDateTimeContext,
   getCompletedVitalityScore,
   getDoseSummary,
+  getSharedRangeBounds,
   getLabSummary,
+  getSharedRangeSpanLabel,
   getTrendEntryDayCount,
   getTrendSummaryLabel,
   getVitalitySummary,
   type RecentActivityItem,
-  type TrackingRangeKey,
-  type TrendSeries,
-  type TrendViewKey,
+  type SharedTrackingRangeKey,
 } from '@/lib/trackingOverview';
 import {
   buildEnergyScoresFromLog,
   getVitalityBand,
-  type EnergyScoreKey,
   summarizeVitalityCategoryScores,
+  vitalityTrendCategoryConfig,
+  type VitalityTrendCategoryKey,
 } from '@/lib/vitality';
+import VitalityOverviewBars from '@/components/vitality/VitalityOverviewBars';
+
+export type TrackingOverviewVariant = 'logs' | 'trends';
 
 type TrackingOverviewProps = {
-  onEditDoseLog: (log: HormoneLog) => void;
+  onEditDoseLog?: (log: HormoneLog) => void;
   logs: HormoneLog[];
-  onOpenFullDoseFlow: () => void;
-  onOpenFullVitalityFlow: () => void;
-  preferences: VitalityTrackingPreferences;
+  onOpenAssessmentSummary?: (range: SharedTrackingRangeKey) => void;
+  goals?: LifestyleGoals;
+  onOpenDailyCheckIn?: (metric?: LifestyleTileKey) => void;
+  onOpenFullDoseFlow?: () => void;
+  onOpenFullVitalityFlow?: () => void;
+  preferences?: VitalityTrackingPreferences;
+  /** Omitted until today's logs load; the tiles are hidden rather than shown empty. */
+  todayLifestyle?: TodayLifestyle;
+  /** 'logs' = quick check-in, recent activity, calendar; 'trends' = charts. */
+  variant: TrackingOverviewVariant;
 };
 
 type ActivityDetailSource = 'day' | 'hormone' | 'recent';
@@ -72,40 +90,84 @@ type SelectedActivityState = {
   source: ActivityDetailSource;
 };
 
-type VitalityDetailRow = {
-  descriptor: string;
-  key: EnergyScoreKey;
-  label: string;
-  score: number;
+type TrendCardViewKey = 'breakdown' | 'vitality';
+type AssessmentFilterKey = 'all' | SharedTrackingRangeKey;
+type AssessmentDateFilterMenuKey = 'month' | 'day' | 'year';
+type AssessmentDateFilterState = {
+  day: number | null;
+  month: number | null;
+  year: number | null;
+};
+type AssessmentTrendIndicator = {
+  direction: 'down' | 'up';
+  value: string;
 };
 
-type VitalityDetailSection = {
-  accentTint: string;
-  averageLabel: string;
-  id: string;
-  rows: VitalityDetailRow[];
-  title: string;
-};
+const trendViewOptions: { key: TrendCardViewKey; label: string }[] = [
+  { key: 'breakdown', label: 'Domain Breakdown History' },
+  { key: 'vitality', label: `Your ${TRADEMARK_NAME} Over Time` },
+];
 
-const rangeTabs: { key: TrackingRangeKey; label: string }[] = [
-  { key: 'week', label: 'Week' },
-  { key: 'month', label: 'Month' },
+const rangeTabs: { key: SharedTrackingRangeKey; label: string }[] = [
   { key: '3m', label: '3M' },
-  { key: 'year', label: 'Year' },
+  { key: '6m', label: '6M' },
+  { key: 'year', label: '12M' },
 ];
 
-const trendViewTabs: { key: TrendViewKey; label: string }[] = [
-  { key: 'vitality', label: 'Vitality Score' },
-  { key: 'breakdown', label: 'Breakdown' },
-  { key: 'levels', label: 'Levels' },
+const assessmentFilterTabs: { key: AssessmentFilterKey; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: '3m', label: '3M' },
+  { key: '6m', label: '6M' },
+  { key: 'year', label: '12M' },
 ];
 
-type LevelMetricKey = 'testosteroneLevel' | 'estradiolLevel';
+const defaultAssessmentDateFilter: AssessmentDateFilterState = {
+  month: null,
+  day: null,
+  year: null,
+};
 
-const levelMetricTabs: { key: LevelMetricKey; label: string }[] = [
-  { key: 'testosteroneLevel', label: 'Testosterone' },
-  { key: 'estradiolLevel', label: 'Estradiol' },
-];
+const formatScoreDelta = (value: number | null) => {
+  if (value === null) return 'Not enough history';
+  const rounded = Math.round(value);
+  if (rounded === 0) return 'No change';
+  return `${rounded > 0 ? '+' : ''}${rounded}`;
+};
+
+const getScoreDeltaToneStyle = (value: number | null) => {
+  if (value === null || Math.round(value) === 0) {
+    return null;
+  }
+
+  return Math.round(value) > 0
+    ? { color: '#16A34A' }
+    : { color: '#DC2626' };
+};
+
+const formatAssessmentCountLabel = (count: number) =>
+  `${count} assessment${count === 1 ? '' : 's'} in the `;
+
+const buildAssessmentTrendIndicator = (
+  currentValue: number | null,
+  previousValue: number | null,
+) => {
+  if (currentValue === null || previousValue === null) {
+    return null;
+  }
+
+  const delta = Number((currentValue - previousValue).toFixed(1));
+  if (Math.abs(delta) < 0.05) {
+    return null;
+  }
+
+  const absoluteDelta = Math.abs(delta);
+  return {
+    direction: delta > 0 ? 'up' : 'down',
+    value: Number.isInteger(absoluteDelta)
+      ? String(absoluteDelta)
+      : absoluteDelta.toFixed(1),
+  } satisfies AssessmentTrendIndicator;
+};
 
 const getActivityIcon = (type: RecentActivityItem['icon']) => {
   if (type === 'dose') return <Pill color="#2E5530" size={16} />;
@@ -120,72 +182,6 @@ const isLabActivity = (log: HormoneLog) =>
 
 const canEditDoseLog = (log: HormoneLog) =>
   log.logType === 'monthly' && typeof log.doseMg === 'number';
-
-const flattenDetailText = (value: string) => value.replace(/\n/g, ' ');
-
-const vitalitySectionTitleMap: Record<string, string> = {
-  'sexual-health': 'Sexual Score',
-  'mental-vitality': 'Mental Score',
-  'physical-vitality': 'Physical Score',
-};
-
-const buildVitalityDetailSections = (log: HormoneLog): VitalityDetailSection[] => {
-  const scores = buildEnergyScoresFromLog(log);
-
-  return vitalityCategories
-    .map((category) => {
-      const rows = category.metricOrder.reduce<VitalityDetailRow[]>((acc, metricKey) => {
-        const value = scores[metricKey];
-        if (typeof value !== 'number') return acc;
-
-        const descriptor = findMetricDescriptor(metricKey);
-        const choice =
-          value === 0
-            ? descriptor.low.anchor
-            : value === 10
-              ? descriptor.high.anchor
-              : descriptor.selectedDescriptors?.[value] ?? `${value} / 10`;
-
-        acc.push({
-          key: metricKey,
-          label: flattenDetailText(descriptor.label),
-          score: value,
-          descriptor: flattenDetailText(choice),
-        });
-        return acc;
-      }, []);
-
-      return {
-        id: category.id,
-        title: vitalitySectionTitleMap[category.id] ?? category.label,
-        accentTint: category.accentTint,
-        averageLabel: `Avg ${(
-          rows.reduce((sum, row) => sum + row.score, 0) / rows.length
-        ).toFixed(1)}/10`,
-        rows,
-      } satisfies VitalityDetailSection;
-    })
-    .filter((section) => section.rows.length > 0);
-};
-
-const getTrendMaxValue = (series: TrendSeries) => {
-  if (series.unitLabel === '/10') return 10;
-  if (series.unitLabel === '/100') return 100;
-  const values = series.points
-    .map((point) => point.value)
-    .filter((value): value is number => typeof value === 'number');
-  if (!values.length) {
-    return series.key === 'testosteroneLevel' ? 1000 : 100;
-  }
-  const highestValue = Math.max(...values);
-  return Math.max(10, Math.ceil(highestValue * 1.15));
-};
-
-const getFilledTrendPointCount = (series: TrendSeries) =>
-  series.points.filter((point) => typeof point.value === 'number').length;
-
-const getTrendLegendLabel = (series: TrendSeries, includeUnit = false) =>
-  includeUnit ? `${series.label} (${series.unitLabel})` : series.label;
 
 const getActivitySummary = (
   log: HormoneLog,
@@ -207,7 +203,7 @@ const getActivityDetailTitle = (
   source: ActivityDetailSource = 'recent',
 ) => {
   if (source === 'hormone') return 'Hormone reading';
-  if (log.logType === 'vitality') return 'Vitality check-in';
+  if (log.logType === 'vitality') return `${VITALITY_WORD} check-in`;
   return isLabActivity(log) ? 'Hormone reading' : 'Dose summary';
 };
 
@@ -259,48 +255,49 @@ const buildActivityDetailMetrics = (
   return metrics;
 };
 
-const deriveEnabledHormones = (
-  logs: HormoneLog[],
-  preferences: VitalityTrackingPreferences,
-): HormoneReadingKey[] => {
-  const keys: HormoneReadingKey[] = [];
-  const hasTestosterone = logs.some(
-    (log) => typeof log.testosteroneLevel === 'number',
-  );
-  const hasEstradiol = logs.some(
-    (log) => typeof log.estradiolLevel === 'number',
-  );
-
-  if (preferences.includeTestosterone || hasTestosterone) {
-    keys.push('testosterone');
-  }
-  if (hasEstradiol) {
-    keys.push('estradiol');
-  }
-  return keys;
-};
-
 export default function TrackingOverview({
-  onEditDoseLog,
+  goals = DEFAULT_LIFESTYLE_GOALS,
+  onEditDoseLog = () => {},
   logs,
-  onOpenFullDoseFlow,
-  onOpenFullVitalityFlow,
-  preferences,
+  onOpenAssessmentSummary = () => {},
+  onOpenDailyCheckIn = () => {},
+  onOpenFullDoseFlow = () => {},
+  onOpenFullVitalityFlow = () => {},
+  preferences: _preferences,
+  todayLifestyle,
+  variant,
 }: TrackingOverviewProps) {
+  const { palette: themePalette, resolvedTheme } = useAppTheme();
+  // Render-time sync: see the module bindings at the end of the file.
+  palette = themePalette;
+  styles = themedStyles[resolvedTheme];
+  const showLogSections = variant === 'logs';
+  const showTrendSections = variant === 'trends';
   const { width } = useWindowDimensions();
-  const chartWidth = Math.max(Math.min(width - 76, 628), 244);
-  const chartSideInset = 10;
-  const [range, setRange] = useState<TrackingRangeKey>('week');
+  const chartWidth = Math.max(
+    Math.min(width - (showTrendSections ? 40 : 76), showTrendSections ? 680 : 628),
+    244,
+  );
+  const chartSideInset = showTrendSections ? 4 : 10;
+  const [trendView, setTrendView] = useState<TrendCardViewKey>('breakdown');
+  const [trendViewMenuOpen, setTrendViewMenuOpen] = useState(false);
+  const [range, setRange] = useState<SharedTrackingRangeKey>('year');
+  const [rangeMenuOpen, setRangeMenuOpen] = useState(false);
   const [calendarMonth, setCalendarMonth] = useState(() => dayjs().startOf('month'));
-  const [trendView, setTrendView] = useState<TrendViewKey>('vitality');
-  const [levelMetric, setLevelMetric] = useState<LevelMetricKey>('testosteroneLevel');
-  const [levelMetricMenuOpen, setLevelMetricMenuOpen] = useState(false);
+  const [selectedAssessmentId, setSelectedAssessmentId] = useState<string | null>(null);
+  const [assessmentPickerOpen, setAssessmentPickerOpen] = useState(false);
+  const [assessmentFilter, setAssessmentFilter] =
+    useState<AssessmentFilterKey>('all');
+  const [assessmentDateFilter, setAssessmentDateFilter] =
+    useState<AssessmentDateFilterState>(defaultAssessmentDateFilter);
+  const [assessmentDateFilterMenu, setAssessmentDateFilterMenu] =
+    useState<AssessmentDateFilterMenuKey | null>(null);
   const [selectedActivity, setSelectedActivity] = useState<SelectedActivityState | null>(
     null,
   );
   const [selectedDayLogs, setSelectedDayLogs] = useState<HormoneLog[] | null>(null);
-  const [selectedVitalitySection, setSelectedVitalitySection] =
-    useState<VitalityDetailSection | null>(null);
+  const xAxisLabelTextStyle =
+    range === '3m' ? styles.chartXAxisLabelWide : styles.chartXAxisLabel;
 
   const sortedLogs = useMemo(
     () =>
@@ -309,32 +306,21 @@ export default function TrackingOverview({
       ),
     [logs],
   );
-  const chartSeries = useMemo(
-    () => buildTrendSeries(sortedLogs, range, trendView),
-    [range, sortedLogs, trendView],
+  const breakdownSeries = useMemo(
+    () => buildTrendSeries(sortedLogs, range, 'breakdown'),
+    [range, sortedLogs],
   );
   const trendHasData = useMemo(
-    () => getTrendEntryDayCount(chartSeries) > 0,
-    [chartSeries],
+    () => getTrendEntryDayCount(breakdownSeries) > 0,
+    [breakdownSeries],
   );
   const trendHasMultipleBuckets = useMemo(
-    () => getTrendEntryDayCount(chartSeries) > 1,
-    [chartSeries],
+    () => getTrendEntryDayCount(breakdownSeries) > 1,
+    [breakdownSeries],
   );
   const weeklyCards = useMemo(
     () => buildWeeklyAverageCards(sortedLogs),
     [sortedLogs],
-  );
-  const enabledHormones = useMemo(
-    () => deriveEnabledHormones(sortedLogs, preferences),
-    [preferences, sortedLogs],
-  );
-  const hormoneRows = useMemo(
-    () =>
-      buildHormoneLevelRows(sortedLogs).filter((row) =>
-        enabledHormones.includes(row.hormoneKey),
-      ),
-    [enabledHormones, sortedLogs],
   );
   const recentActivity = useMemo(
     () => buildRecentActivityItems(sortedLogs, 4),
@@ -344,21 +330,147 @@ export default function TrackingOverview({
     () => buildCalendarMonthCells(sortedLogs, calendarMonth),
     [calendarMonth, sortedLogs],
   );
-  const trendSummary = useMemo(
-    () => getTrendSummaryLabel(sortedLogs, range, trendView),
-    [range, sortedLogs, trendView],
+  const breakdownSummary = useMemo(
+    () => getTrendSummaryLabel(sortedLogs, range, 'breakdown'),
+    [range, sortedLogs],
   );
-  const testosteroneSeries = useMemo(
-    () => chartSeries.find((series) => series.key === 'testosteroneLevel') ?? null,
-    [chartSeries],
+  const sharedRangeSpanLabel = useMemo(
+    () => getSharedRangeSpanLabel(range),
+    [range],
   );
-  const estradiolSeries = useMemo(
-    () => chartSeries.find((series) => series.key === 'estradiolLevel') ?? null,
-    [chartSeries],
+  const vitalityScoreTrend = useMemo(
+    () => buildVitalityScoreTrendData(sortedLogs, range),
+    [range, sortedLogs],
   );
-  const activeLevelSeries =
-    levelMetric === 'testosteroneLevel' ? testosteroneSeries : estradiolSeries;
-  const levelChartWidth = Math.max(chartWidth - 44, 210);
+  const vitalityScoreHasData = useMemo(
+    () => getTrendEntryDayCount([vitalityScoreTrend.series]) > 0,
+    [vitalityScoreTrend.series],
+  );
+  const vitalityScoreFilledBucketCount = useMemo(
+    () =>
+      vitalityScoreTrend.series.points.filter((point) => typeof point.value === 'number')
+        .length,
+    [vitalityScoreTrend.series.points],
+  );
+
+  const vitalityAssessments = useMemo(
+    () => sortedLogs.filter((log) => log.logType === 'vitality'),
+    [sortedLogs],
+  );
+  const rangeFilteredVitalityAssessments = useMemo(() => {
+    if (assessmentFilter === 'all') {
+      return vitalityAssessments;
+    }
+
+    const { start, end } = getSharedRangeBounds(assessmentFilter);
+    return vitalityAssessments.filter((log) => {
+      const takenAt = dayjs(log.dateTaken);
+      return (
+        takenAt.isAfter(start.subtract(1, 'minute')) &&
+        takenAt.isBefore(end.add(1, 'minute'))
+      );
+    });
+  }, [assessmentFilter, vitalityAssessments]);
+  const assessmentMonthOptions = useMemo(
+    () =>
+      [...new Set(rangeFilteredVitalityAssessments.map((log) => dayjs(log.dateTaken).month()))]
+        .sort((a, b) => a - b)
+        .map((month) => ({
+          value: month,
+          label: dayjs().month(month).format('MMM'),
+        })),
+    [rangeFilteredVitalityAssessments],
+  );
+  const assessmentDayOptions = useMemo(
+    () =>
+      [...new Set(rangeFilteredVitalityAssessments.map((log) => dayjs(log.dateTaken).date()))]
+        .sort((a, b) => a - b)
+        .map((day) => ({
+          value: day,
+          label: String(day),
+        })),
+    [rangeFilteredVitalityAssessments],
+  );
+  const assessmentYearOptions = useMemo(
+    () =>
+      [...new Set(rangeFilteredVitalityAssessments.map((log) => dayjs(log.dateTaken).year()))]
+        .sort((a, b) => b - a)
+        .map((year) => ({
+          value: year,
+          label: String(year),
+        })),
+    [rangeFilteredVitalityAssessments],
+  );
+  const filteredVitalityAssessments = useMemo(
+    () =>
+      rangeFilteredVitalityAssessments.filter((log) => {
+        const takenAt = dayjs(log.dateTaken);
+        return (
+          (assessmentDateFilter.month === null ||
+            takenAt.month() === assessmentDateFilter.month) &&
+          (assessmentDateFilter.day === null ||
+            takenAt.date() === assessmentDateFilter.day) &&
+          (assessmentDateFilter.year === null ||
+            takenAt.year() === assessmentDateFilter.year)
+        );
+      }),
+    [assessmentDateFilter, rangeFilteredVitalityAssessments],
+  );
+  const selectedAssessment =
+    vitalityAssessments.find((log) => log.id === selectedAssessmentId) ??
+    vitalityAssessments[0] ??
+    null;
+  const selectedAssessmentCategories = useMemo(
+    () =>
+      selectedAssessment
+        ? summarizeVitalityCategoryScores(buildEnergyScoresFromLog(selectedAssessment))
+        : [],
+    [selectedAssessment],
+  );
+  const selectedAssessmentIndex = useMemo(
+    () =>
+      selectedAssessment
+        ? vitalityAssessments.findIndex((log) => log.id === selectedAssessment.id)
+        : -1,
+    [selectedAssessment, vitalityAssessments],
+  );
+  const previousAssessment = useMemo(
+    () =>
+      selectedAssessmentIndex >= 0
+        ? vitalityAssessments[selectedAssessmentIndex + 1] ?? null
+        : null,
+    [selectedAssessmentIndex, vitalityAssessments],
+  );
+  const previousAssessmentCategories = useMemo(
+    () =>
+      previousAssessment
+        ? summarizeVitalityCategoryScores(buildEnergyScoresFromLog(previousAssessment))
+        : [],
+    [previousAssessment],
+  );
+  const selectedAssessmentTrendIndicators = useMemo(
+    () =>
+      selectedAssessmentCategories.reduce<
+        Partial<Record<VitalityTrendCategoryKey, AssessmentTrendIndicator>>
+      >((indicators, category) => {
+        const previousCategory = previousAssessmentCategories.find(
+          (entry) => entry.key === category.key,
+        );
+        const deltaIndicator = buildAssessmentTrendIndicator(
+          category.value,
+          previousCategory?.value ?? null,
+        );
+
+        if (deltaIndicator) {
+          indicators[category.key] = deltaIndicator;
+        }
+
+        return indicators;
+      }, {}),
+    [previousAssessmentCategories, selectedAssessmentCategories],
+  );
+  const isLatestAssessment =
+    selectedAssessment !== null && selectedAssessment.id === vitalityAssessments[0]?.id;
 
   const selectedActivityLog = selectedActivity
     ? sortedLogs.find((log) => log.id === selectedActivity.log.id) ??
@@ -381,284 +493,323 @@ export default function TrackingOverview({
     selectedActivityLog?.logType === 'vitality'
       ? summarizeVitalityCategoryScores(buildEnergyScoresFromLog(selectedActivityLog))
       : [];
-  const selectedVitalitySections =
-    selectedActivityLog?.logType === 'vitality'
-      ? buildVitalityDetailSections(selectedActivityLog)
-      : [];
   const selectedActivityCanEditDose = selectedActivityLog
     ? selectedActivitySource !== 'hormone' && canEditDoseLog(selectedActivityLog)
     : false;
+  const selectedAssessmentMonthLabel =
+    assessmentMonthOptions.find((option) => option.value === assessmentDateFilter.month)
+      ?.label ?? 'Month';
+  const selectedAssessmentDayLabel =
+    assessmentDayOptions.find((option) => option.value === assessmentDateFilter.day)
+      ?.label ?? 'Day';
+  const selectedAssessmentYearLabel =
+    assessmentYearOptions.find((option) => option.value === assessmentDateFilter.year)
+      ?.label ?? 'Year';
 
   useEffect(() => {
-    setSelectedVitalitySection(null);
-  }, [selectedActivity?.log.id, selectedActivity?.source]);
+    setAssessmentDateFilter((current) => {
+      const next = {
+        month: assessmentMonthOptions.some((option) => option.value === current.month)
+          ? current.month
+          : null,
+        day: assessmentDayOptions.some((option) => option.value === current.day)
+          ? current.day
+          : null,
+        year: assessmentYearOptions.some((option) => option.value === current.year)
+          ? current.year
+          : null,
+      };
+
+      return current.month === next.month &&
+        current.day === next.day &&
+        current.year === next.year
+        ? current
+        : next;
+    });
+  }, [assessmentDayOptions, assessmentMonthOptions, assessmentYearOptions]);
 
   return (
     <>
       <View style={styles.screen}>
-        <View style={styles.header}>
-          <Text style={styles.screenTitle}>Tracking</Text>
-        </View>
+        {showLogSections ? (
+          <View style={styles.header}>
+            <Text style={styles.screenTitle}>Tracking</Text>
+          </View>
+        ) : null}
 
-        <View style={styles.tabRow} {...({ role: 'tablist' } as any)}>
-          {rangeTabs.map((tab) => {
-            const selected = range === tab.key;
-            return (
-              <Pressable
-                accessibilityRole="tab"
-                accessibilityState={{ selected }}
-                key={tab.key}
-                onPress={() => setRange(tab.key)}
-                style={[styles.tabChip, selected && styles.tabChipSelected]}
-              >
-                <Text style={[styles.tabLabel, selected && styles.tabLabelSelected]}>
-                  {tab.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        {showLogSections ? (
+          <View style={styles.todayGroup}>
+            {todayLifestyle ? (
+              <TodayLifestyleTiles
+                goals={goals}
+                onPressMetric={onOpenDailyCheckIn}
+                values={todayLifestyle}
+              />
+            ) : null}
+            <QuickCheckInRow
+              onDosePress={onOpenFullDoseFlow}
+              onVitalityPress={onOpenFullVitalityFlow}
+            />
+          </View>
+        ) : null}
 
-        <QuickCheckInRow
-          onDosePress={onOpenFullDoseFlow}
-          onVitalityPress={onOpenFullVitalityFlow}
-        />
-
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Trends</Text>
-          <View style={styles.trendViewRow}>
-            {trendViewTabs.map((tab) => {
-              const selected = trendView === tab.key;
-              return (
+        {showTrendSections ? (
+          <>
+            <View style={styles.trendSectionCard}>
+              <View style={styles.trendCardHeaderRow}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  key={tab.key}
-                  onPress={() => setTrendView(tab.key)}
-                  style={[styles.trendViewChip, selected && styles.trendViewChipSelected]}
-                  testID={`tracking-trend-view-${tab.key}`}
+                  accessibilityLabel={`Select trend view (currently ${
+                    trendViewOptions.find((option) => option.key === trendView)?.label ?? trendView
+                  })`}
+                  onPress={() => setTrendViewMenuOpen(true)}
+                  style={styles.trendViewTrigger}
+                  testID="trends-view-dropdown"
                 >
-                  <Text
-                    style={[
-                      styles.trendViewLabel,
-                      selected && styles.trendViewLabelSelected,
-                    ]}
-                  >
-                    {tab.label}
+                  <Text style={[styles.sectionTitle, styles.sectionTitleCentered]}>
+                    {trendViewOptions.find((option) => option.key === trendView)?.label ?? trendView}
                   </Text>
+                  <ChevronDown color={palette.text} size={18} />
                 </Pressable>
-              );
-            })}
-          </View>
-          {trendView === 'levels' ? (
-            <View style={styles.levelMetricRow}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Select hormone (currently ${
-                  levelMetric === 'testosteroneLevel' ? 'Testosterone' : 'Estradiol'
-                })`}
-                onPress={() => setLevelMetricMenuOpen(true)}
-                style={styles.levelMetricDropdown}
-                testID="tracking-level-metric-dropdown"
-              >
-                <Text style={styles.levelMetricDropdownLabel}>
-                  {levelMetric === 'testosteroneLevel' ? 'Testosterone' : 'Estradiol'}
-                </Text>
-                <ChevronDown color="#2E5530" size={14} />
-              </Pressable>
-            </View>
-          ) : null}
-          {trendView === 'vitality' ? (
-            <>
-              <LineChart
-                key={`tracking-line-chart-vitality-${range}`}
-                testID="tracking-line-chart-vitality"
-                areaChart={false}
-                data={chartSeries[0]?.points.map((point) => ({
-                  value: point.value,
-                  label: point.label,
-                })) ?? []}
-                color={chartSeries[0]?.color ?? '#447744'}
-                thickness={3}
-                hideDataPoints={false}
-                dataPointsColor={chartSeries[0]?.color ?? '#447744'}
-                dataPointsRadius={4}
-                curved
-                disableScroll
-                height={200}
-                hideRules
-                initialSpacing={chartSideInset}
-                maxValue={100}
-                mostNegativeValue={0}
-                noOfSections={5}
-                endSpacing={chartSideInset}
-                spacing={Math.max(20, chartWidth / Math.max(chartSeries[0]?.points.length ?? 1, 1))}
-                width={chartWidth}
-                xAxisThickness={0}
-                yAxisTextStyle={styles.axisLabel}
-                yAxisThickness={0}
-                {...({ 'aria-label': trendSummary } as any)}
-              />
-              {chartSeries[0] ? (
-                <View style={styles.trendLegendRow}>
-                  <View style={styles.trendLegendItem}>
-                    <View
-                      style={[
-                        styles.trendLegendSwatch,
-                        { backgroundColor: chartSeries[0].color },
-                      ]}
-                    />
-                    <Text style={styles.trendLegendLabel}>{chartSeries[0].label}</Text>
+                <View style={styles.trendRangeStack}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Select range (currently ${
+                      rangeTabs.find((tab) => tab.key === range)?.label ?? range
+                    })`}
+                    onPress={() => setRangeMenuOpen(true)}
+                    style={[styles.levelMetricDropdown, styles.trendRangeDropdown]}
+                    testID="trends-range-dropdown"
+                  >
+                    <Text style={styles.levelMetricDropdownLabel}>
+                      {rangeTabs.find((tab) => tab.key === range)?.label ?? range}
+                    </Text>
+                    <ChevronDown color="#2E5530" size={14} />
+                  </Pressable>
+                  <Text
+                    style={styles.trendRangeSpanLabel}
+                    testID="trends-range-span-label"
+                  >
+                    {sharedRangeSpanLabel}
+                  </Text>
+                </View>
+              </View>
+
+              {trendView === 'breakdown' ? (
+                <>
+                  <View style={styles.breakdownLegendRow}>
+                    {breakdownSeries.map((series) => (
+                      <View key={series.key} style={styles.trendLegendItem}>
+                        <View
+                          style={[
+                            styles.trendLegendSwatch,
+                            { backgroundColor: series.color },
+                          ]}
+                        />
+                        <Text style={styles.trendLegendLabel}>
+                          {series.key in vitalityTrendCategoryConfig
+                            ? vitalityTrendCategoryConfig[
+                                series.key as VitalityTrendCategoryKey
+                              ].shortLabel
+                            : series.label}
+                        </Text>
+                      </View>
+                    ))}
                   </View>
-                </View>
-              ) : null}
-              {!trendHasData ? (
-                <Text style={styles.inlineNote}>
-                  No vitality score entries yet for this range.
-                </Text>
-              ) : !trendHasMultipleBuckets ? (
-                <Text style={styles.inlineNote}>
-                  Your latest vitality check-in is saved. Add another entry to start seeing a clearer total score trend.
-                </Text>
-              ) : null}
-            </>
-          ) : trendView === 'breakdown' ? (
-            <>
-              <LineChart
-                key={`tracking-line-chart-breakdown-${range}`}
-                testID="tracking-line-chart-breakdown"
-                areaChart={false}
-                dataSet={chartSeries.map((series) => ({
-                  data: series.points.map((point) => ({
-                    value: point.value,
-                    label: point.label,
-                  })),
-                  color: series.color,
-                  thickness: 3,
-                  hideDataPoints: false,
-                  dataPointsColor: series.color,
-                  dataPointsRadius: 4,
-                  curved: true,
-                }))}
-                disableScroll
-                height={200}
-                hideRules
-                initialSpacing={chartSideInset}
-                maxValue={10}
-                mostNegativeValue={0}
-                noOfSections={5}
-                endSpacing={chartSideInset}
-                spacing={Math.max(20, chartWidth / Math.max(chartSeries[0]?.points.length ?? 1, 1))}
-                width={chartWidth}
-                xAxisThickness={0}
-                yAxisTextStyle={styles.axisLabel}
-                yAxisThickness={0}
-                {...({ 'aria-label': trendSummary } as any)}
-              />
-              {chartSeries.length ? (
-                <View style={styles.trendLegendRow}>
-                  {chartSeries.map((series) => (
-                    <View key={series.key} style={styles.trendLegendItem}>
-                      <View
-                        style={[
-                          styles.trendLegendSwatch,
-                          { backgroundColor: series.color },
-                        ]}
-                      />
-                      <Text style={styles.trendLegendLabel}>{series.label}</Text>
-                    </View>
-                  ))}
-                </View>
-              ) : null}
-              {!trendHasData ? (
-                <Text style={styles.inlineNote}>
-                  No vitality breakdown entries yet for this range.
-                </Text>
-              ) : !trendHasMultipleBuckets ? (
-                <Text style={styles.inlineNote}>
-                  Your latest vitality check-in is saved. Add another entry to start seeing a clearer category breakdown trend.
-                </Text>
-              ) : null}
-            </>
-          ) : (
-            <>
-              {activeLevelSeries && getFilledTrendPointCount(activeLevelSeries) > 0 ? (
-                <View style={styles.levelChartShell}>
                   <LineChart
-                    key={`tracking-line-chart-levels-${range}-${levelMetric}`}
-                    testID="tracking-line-chart-levels"
+                    key={`tracking-line-chart-breakdown-${range}`}
+                    testID="tracking-line-chart-breakdown"
                     areaChart={false}
-                    data={activeLevelSeries.points.map((point) => ({
-                      value: point.value,
-                      label: point.label,
+                    dataSet={breakdownSeries.map((series) => ({
+                      data: series.points.map((point) => ({
+                        value: point.value,
+                        label: point.label,
+                      })),
+                      color: series.color,
+                      thickness: 3,
+                      hideDataPoints: false,
+                      dataPointsColor: series.color,
+                      dataPointsRadius: 4,
+                      curved: true,
                     }))}
-                    color={activeLevelSeries.color}
-                    thickness={3}
-                    hideDataPoints={false}
-                    dataPointsColor={activeLevelSeries.color}
-                    dataPointsRadius={4}
-                    curved
                     disableScroll
-                    height={180}
+                    height={200}
                     hideRules
                     initialSpacing={chartSideInset}
-                    maxValue={getTrendMaxValue(activeLevelSeries)}
+                    maxValue={10}
                     mostNegativeValue={0}
                     noOfSections={5}
                     endSpacing={chartSideInset}
                     spacing={Math.max(
                       20,
-                      levelChartWidth /
-                        Math.max(activeLevelSeries.points.length, 1),
+                      chartWidth / Math.max(breakdownSeries[0]?.points.length ?? 1, 1),
                     )}
-                    width={levelChartWidth}
+                    width={chartWidth}
+                    xAxisLabelTextStyle={xAxisLabelTextStyle}
                     xAxisThickness={0}
-                    yAxisLabelWidth={36}
                     yAxisTextStyle={styles.axisLabel}
                     yAxisThickness={0}
-                    {...({ 'aria-label': trendSummary } as any)}
+                    {...({ 'aria-label': breakdownSummary } as any)}
                   />
-                  <View style={styles.trendLegendRow}>
-                    <View style={styles.trendLegendItem}>
-                      <View
+                  {!trendHasData ? (
+                    <Text style={styles.inlineNote}>
+                      No vitality breakdown entries yet for this range.
+                    </Text>
+                  ) : !trendHasMultipleBuckets ? (
+                    <Text style={styles.inlineNote}>
+                      Your latest vitality check-in is saved. Add another entry to start seeing a clearer category breakdown trend.
+                    </Text>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <View style={styles.vitalityTrendSummaryStack}>
+                    <View style={styles.vitalityTrendSummaryCard}>
+                      <Text style={styles.vitalityTrendEyebrow}>Assessments</Text>
+                      <Text
+                        style={styles.vitalityTrendValue}
+                        testID="trends-vitality-assessment-count"
+                      >
+                        {vitalityScoreTrend.assessmentCount}
+                      </Text>
+                      <Text style={styles.vitalityTrendMeta}>
+                        {formatAssessmentCountLabel(vitalityScoreTrend.assessmentCount)}
+                        {vitalityScoreTrend.rangeLabel}
+                      </Text>
+                      <Text
+                        style={styles.vitalityTrendSpanLabel}
+                        testID="trends-vitality-span-label"
+                      >
+                        {vitalityScoreTrend.spanLabel}
+                      </Text>
+                    </View>
+                    <View style={styles.vitalityTrendSummaryCard}>
+                      <Text style={styles.vitalityTrendEyebrow}>90-day change</Text>
+                      <Text
                         style={[
-                          styles.trendLegendSwatch,
-                          { backgroundColor: activeLevelSeries.color },
+                          styles.vitalityTrendDeltaValue,
+                          getScoreDeltaToneStyle(vitalityScoreTrend.delta90Days),
                         ]}
-                      />
-                      <Text style={styles.trendLegendLabel}>
-                        {getTrendLegendLabel(activeLevelSeries, true)}
+                        testID="trends-vitality-90d-delta"
+                      >
+                        {formatScoreDelta(vitalityScoreTrend.delta90Days)}
+                      </Text>
+                      <Text style={styles.vitalityTrendMeta}>
+                        Latest completed assessment versus the closest score from 90 days earlier.
                       </Text>
                     </View>
                   </View>
-                </View>
-              ) : (
-                <Text style={styles.inlineNote}>
-                  No {levelMetric === 'testosteroneLevel' ? 'testosterone' : 'estradiol'} readings yet for this range.
-                </Text>
+                  <LineChart
+                    key={`tracking-area-chart-vitality-${range}`}
+                    {...({ testID: 'tracking-area-chart-vitality' } as any)}
+                    areaChart
+                    color="#16A34A"
+                    curved={false}
+                    data={vitalityScoreTrend.series.points.map((point) => ({
+                      value: point.value,
+                      label: point.label,
+                    }))}
+                    dataPointsColor="#16A34A"
+                    dataPointsRadius={4}
+                    disableScroll
+                    endFillColor="#DCFCE7"
+                    endOpacity={0.03}
+                    endSpacing={chartSideInset}
+                    height={220}
+                    hideDataPoints={false}
+                    hideRules
+                    initialSpacing={chartSideInset}
+                    maxValue={100}
+                    mostNegativeValue={0}
+                    noOfSections={5}
+                    spacing={Math.max(
+                      20,
+                      chartWidth /
+                        Math.max(vitalityScoreTrend.series.points.length, 1),
+                    )}
+                    startFillColor="#BBF7D0"
+                    startOpacity={0.28}
+                    thickness={3}
+                    width={chartWidth}
+                    xAxisLabelTextStyle={xAxisLabelTextStyle}
+                    xAxisThickness={0}
+                    yAxisTextStyle={styles.axisLabel}
+                    yAxisThickness={0}
+                  />
+                  {!vitalityScoreHasData ? (
+                    <Text style={styles.inlineNote}>
+                      No completed vitality assessments yet for this range.
+                    </Text>
+                  ) : vitalityScoreFilledBucketCount < 2 ? (
+                    <Text style={styles.inlineNote}>
+                      Your latest vitality assessment is saved. Add another to start seeing a clearer score trend.
+                    </Text>
+                  ) : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={vitalityAssessments.length === 0}
+                    onPress={() => onOpenAssessmentSummary(range)}
+                    style={[
+                      styles.timelineToggleButton,
+                      vitalityAssessments.length === 0
+                        ? styles.timelineToggleButtonDisabled
+                        : null,
+                    ]}
+                    testID="trends-vitality-summary-button"
+                  >
+                    <Text style={styles.timelineToggleLabel}>
+                      View Assessment Summary
+                    </Text>
+                    <ChevronRight color="#2E5530" size={16} />
+                  </Pressable>
+                </>
               )}
-            </>
-          )}
-        </View>
+            </View>
 
-        <WeeklyAveragesRow cards={weeklyCards} />
-
-        {hormoneRows.length ? (
-          <HormoneLevelsSection
-            onRowPress={(row) => {
-              const targetLog = sortedLogs.find((log) => log.id === row.id) ?? null;
-              setSelectedActivity(
-                targetLog
-                  ? {
-                      log: targetLog,
-                      source: 'hormone',
-                    }
-                  : null,
-              );
-            }}
-            rows={hormoneRows}
-          />
+            {trendView === 'breakdown' ? (
+              <View style={styles.trendSectionCard}>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={vitalityAssessments.length === 0}
+                  onPress={() => setAssessmentPickerOpen(true)}
+                  style={styles.assessmentHeaderRow}
+                  testID="trends-assessment-picker"
+                >
+                  <Text style={styles.sectionTitle}>
+                    {!selectedAssessment || isLatestAssessment
+                      ? 'Latest Assessment'
+                      : 'Assessment'}
+                  </Text>
+                  <View style={styles.assessmentDateRow}>
+                    <Text style={styles.assessmentDateLabel}>
+                      {selectedAssessment
+                        ? dayjs(selectedAssessment.dateTaken).format('MMM D, YYYY')
+                        : 'No check-ins yet'}
+                    </Text>
+                    <ChevronRight color="#2E5530" size={16} />
+                  </View>
+                </Pressable>
+                {selectedAssessment ? (
+                  <VitalityOverviewBars
+                    categories={selectedAssessmentCategories}
+                    rowDeltaIndicators={selectedAssessmentTrendIndicators}
+                    score={null}
+                    showTotal={false}
+                    testIDPrefix="trends-assessment"
+                  />
+                ) : (
+                  <Text style={styles.inlineNote}>
+                    Complete a vitality check-in to see your domain scores here.
+                  </Text>
+                )}
+              </View>
+            ) : null}
+          </>
         ) : null}
+
+        {showLogSections ? (
+        <>
+        <WeeklyAveragesRow cards={weeklyCards} />
 
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
@@ -721,14 +872,14 @@ export default function TrackingOverview({
                 onPress={() => setCalendarMonth((current) => current.subtract(1, 'month'))}
                 style={styles.iconButton}
               >
-                <ChevronLeft color={brandPalette.text} size={18} />
+                <ChevronLeft color={palette.text} size={18} />
               </Pressable>
               <Pressable
                 accessibilityRole="button"
                 onPress={() => setCalendarMonth((current) => current.add(1, 'month'))}
                 style={styles.iconButton}
               >
-                <ChevronRight color={brandPalette.text} size={18} />
+                <ChevronRight color={palette.text} size={18} />
               </Pressable>
             </View>
           </View>
@@ -811,40 +962,87 @@ export default function TrackingOverview({
                   styles.calendarCellIndicatorVitality,
                 ]}
               />
-              <Text style={styles.calendarLegendLabel}>Vitality log</Text>
+              <Text style={styles.calendarLegendLabel}>{`${VITALITY_WORD} log`}</Text>
             </View>
           </View>
         </View>
+        </>
+        ) : null}
       </View>
 
       <Modal
         animationType="fade"
-        onRequestClose={() => setLevelMetricMenuOpen(false)}
+        onRequestClose={() => setTrendViewMenuOpen(false)}
         transparent
-        visible={levelMetricMenuOpen}
+        visible={trendViewMenuOpen}
       >
         <View style={styles.modalOverlay}>
           <Pressable
             style={StyleSheet.absoluteFillObject}
-            onPress={() => setLevelMetricMenuOpen(false)}
+            onPress={() => setTrendViewMenuOpen(false)}
           />
           <View style={styles.dropdownMenuCard}>
-            {levelMetricTabs.map((tab) => {
-              const selected = levelMetric === tab.key;
+            {trendViewOptions.map((option) => {
+              const selected = trendView === option.key;
+              return (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  key={option.key}
+                  onPress={() => {
+                    setTrendView(option.key);
+                    setTrendViewMenuOpen(false);
+                  }}
+                  style={[
+                    styles.dropdownMenuItem,
+                    selected && styles.dropdownMenuItemSelected,
+                  ]}
+                  testID={`trends-view-${option.key}`}
+                >
+                  <Text
+                    style={[
+                      styles.dropdownMenuItemLabel,
+                      selected && styles.dropdownMenuItemLabelSelected,
+                    ]}
+                  >
+                    {option.label}
+                  </Text>
+                  {selected ? <Check color="#2E5530" size={16} /> : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        animationType="fade"
+        onRequestClose={() => setRangeMenuOpen(false)}
+        transparent
+        visible={rangeMenuOpen}
+      >
+        <View style={styles.modalOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFillObject}
+            onPress={() => setRangeMenuOpen(false)}
+          />
+          <View style={styles.dropdownMenuCard}>
+            {rangeTabs.map((tab) => {
+              const selected = range === tab.key;
               return (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
                   key={tab.key}
                   onPress={() => {
-                    setLevelMetric(tab.key);
-                    setLevelMetricMenuOpen(false);
+                    setRange(tab.key);
+                    setRangeMenuOpen(false);
                   }}
                   style={[
                     styles.dropdownMenuItem,
                     selected && styles.dropdownMenuItemSelected,
                   ]}
-                  testID={`tracking-level-metric-${tab.key}`}
+                  testID={`trends-range-${tab.key}`}
                 >
                   <Text
                     style={[
@@ -853,6 +1051,214 @@ export default function TrackingOverview({
                     ]}
                   >
                     {tab.label}
+                  </Text>
+                  {selected ? <Check color="#2E5530" size={16} /> : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        animationType="fade"
+        onRequestClose={() => setAssessmentPickerOpen(false)}
+        transparent
+        visible={assessmentPickerOpen}
+      >
+        <View style={styles.modalOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFillObject}
+            onPress={() => setAssessmentPickerOpen(false)}
+          />
+          <View style={[styles.modalCard, styles.dayLogsCard]}>
+            <Text style={styles.modalTitle}>Choose assessment</Text>
+            <View style={styles.assessmentFilterRow}>
+              {assessmentFilterTabs.map((tab) => {
+                const selected = assessmentFilter === tab.key;
+                return (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    key={tab.key}
+                    onPress={() => setAssessmentFilter(tab.key)}
+                    style={[
+                      styles.assessmentFilterChip,
+                      selected && styles.assessmentFilterChipSelected,
+                    ]}
+                    testID={`trends-assessment-filter-${tab.key}`}
+                  >
+                    <Text
+                      style={[
+                        styles.assessmentFilterChipLabel,
+                        selected && styles.assessmentFilterChipLabelSelected,
+                      ]}
+                    >
+                      {tab.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <View style={styles.assessmentDateFilterRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Filter by month${
+                  assessmentDateFilter.month !== null
+                    ? ` (currently ${selectedAssessmentMonthLabel})`
+                    : ''
+                }`}
+                onPress={() => setAssessmentDateFilterMenu('month')}
+                style={styles.assessmentDateFilterDropdown}
+                testID="trends-assessment-date-filter-month"
+              >
+                <Text style={styles.assessmentDateFilterDropdownLabel}>
+                  {selectedAssessmentMonthLabel}
+                </Text>
+                <ChevronDown color="#2E5530" size={14} />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Filter by day${
+                  assessmentDateFilter.day !== null
+                    ? ` (currently ${selectedAssessmentDayLabel})`
+                    : ''
+                }`}
+                onPress={() => setAssessmentDateFilterMenu('day')}
+                style={styles.assessmentDateFilterDropdown}
+                testID="trends-assessment-date-filter-day"
+              >
+                <Text style={styles.assessmentDateFilterDropdownLabel}>
+                  {selectedAssessmentDayLabel}
+                </Text>
+                <ChevronDown color="#2E5530" size={14} />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Filter by year${
+                  assessmentDateFilter.year !== null
+                    ? ` (currently ${selectedAssessmentYearLabel})`
+                    : ''
+                }`}
+                onPress={() => setAssessmentDateFilterMenu('year')}
+                style={styles.assessmentDateFilterDropdown}
+                testID="trends-assessment-date-filter-year"
+              >
+                <Text style={styles.assessmentDateFilterDropdownLabel}>
+                  {selectedAssessmentYearLabel}
+                </Text>
+                <ChevronDown color="#2E5530" size={14} />
+              </Pressable>
+            </View>
+            <ScrollView contentContainerStyle={styles.dayLogList}>
+              {filteredVitalityAssessments.length ? (
+                filteredVitalityAssessments.slice(0, 30).map((log) => {
+                  const selected = log.id === selectedAssessment?.id;
+                  return (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                      key={log.id}
+                      onPress={() => {
+                        setSelectedAssessmentId(log.id);
+                        setAssessmentPickerOpen(false);
+                      }}
+                      style={[
+                        styles.dropdownMenuItem,
+                        selected && styles.dropdownMenuItemSelected,
+                      ]}
+                      testID={`trends-assessment-option-${log.id}`}
+                    >
+                      <Text
+                        style={[
+                          styles.dropdownMenuItemLabel,
+                          selected && styles.dropdownMenuItemLabelSelected,
+                        ]}
+                      >
+                        {formatDateTimeContext(log.dateTaken)}
+                      </Text>
+                      {selected ? <Check color="#2E5530" size={16} /> : null}
+                    </Pressable>
+                  );
+                })
+              ) : (
+                <Text style={styles.inlineNote}>No assessments in this range yet.</Text>
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        animationType="fade"
+        onRequestClose={() => setAssessmentDateFilterMenu(null)}
+        transparent
+        visible={assessmentDateFilterMenu !== null}
+      >
+        <View style={styles.modalOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFillObject}
+            onPress={() => setAssessmentDateFilterMenu(null)}
+          />
+          <View style={styles.dropdownMenuCard}>
+            {(
+              assessmentDateFilterMenu === 'month'
+                ? [
+                    { value: null, label: 'Any month' },
+                    ...assessmentMonthOptions,
+                  ]
+                : assessmentDateFilterMenu === 'day'
+                  ? [
+                      { value: null, label: 'Any day' },
+                      ...assessmentDayOptions,
+                    ]
+                  : assessmentDateFilterMenu === 'year'
+                    ? [
+                        { value: null, label: 'Any year' },
+                        ...assessmentYearOptions,
+                      ]
+                    : []
+            ).map((option) => {
+              const selected =
+                assessmentDateFilterMenu !== null &&
+                assessmentDateFilter[assessmentDateFilterMenu] === option.value;
+              return (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  key={`${assessmentDateFilterMenu ?? 'date'}-${String(option.value)}`}
+                  onPress={() => {
+                    if (assessmentDateFilterMenu === 'month') {
+                      setAssessmentDateFilter((current) => ({
+                        ...current,
+                        month: option.value as number | null,
+                      }));
+                    } else if (assessmentDateFilterMenu === 'day') {
+                      setAssessmentDateFilter((current) => ({
+                        ...current,
+                        day: option.value as number | null,
+                      }));
+                    } else if (assessmentDateFilterMenu === 'year') {
+                      setAssessmentDateFilter((current) => ({
+                        ...current,
+                        year: option.value as number | null,
+                      }));
+                    }
+                    setAssessmentDateFilterMenu(null);
+                  }}
+                  style={[
+                    styles.dropdownMenuItem,
+                    selected && styles.dropdownMenuItemSelected,
+                  ]}
+                  testID={`trends-assessment-date-option-${assessmentDateFilterMenu ?? 'unknown'}-${option.value === null ? 'any' : option.value}`}
+                >
+                  <Text
+                    style={[
+                      styles.dropdownMenuItemLabel,
+                      selected && styles.dropdownMenuItemLabelSelected,
+                    ]}
+                  >
+                    {option.label}
                   </Text>
                   {selected ? <Check color="#2E5530" size={16} /> : null}
                 </Pressable>
@@ -898,7 +1304,7 @@ export default function TrackingOverview({
                       onPress={() => setSelectedActivity(null)}
                       style={styles.modalHeaderCloseButton}
                     >
-                      <X color={brandPalette.text} size={16} strokeWidth={2.4} />
+                      <X color={palette.text} size={16} strokeWidth={2.4} />
                     </Pressable>
                   </View>
                   {selectedActivityLog.logType !== 'vitality' ? (
@@ -908,17 +1314,18 @@ export default function TrackingOverview({
                     </View>
                   ) : null}
                   {selectedActivityLog.logType === 'vitality' ? (
-                    <View style={styles.detailRingsCard}>
-                      <VitalityRingSummary
-                        caption={selectedVitalityBand?.label ?? 'Category recap'}
-                        categories={selectedVitalityCategories}
-                        score={selectedVitalityScore}
-                        size={188}
-                        testID="activity-detail-vitality-rings"
-                      />
-                    </View>
-                  ) : null}
-                  {selectedActivityMetrics.length ? (
+                    <VitalityScoreHero
+                      authenticated
+                      band={selectedVitalityBand}
+                      categories={selectedVitalityCategories}
+                      energyScores={buildEnergyScoresFromLog(selectedActivityLog)}
+                      onStartTracking={onOpenFullVitalityFlow}
+                      savedAtLabel={formatDateTimeContext(selectedActivityLog.dateTaken)}
+                      score={selectedVitalityScore}
+                      showEmptyDescription={false}
+                      showHeaderRow={false}
+                    />
+                  ) : selectedActivityMetrics.length ? (
                     <View style={styles.detailMetricGrid}>
                       {selectedActivityMetrics.map((metric) => (
                         <View key={metric.label} style={styles.detailMetricCard}>
@@ -926,43 +1333,6 @@ export default function TrackingOverview({
                           <Text style={styles.detailMetricValue}>{metric.value}</Text>
                         </View>
                       ))}
-                    </View>
-                  ) : null}
-                  {selectedActivityLog.logType === 'vitality' &&
-                  selectedVitalitySections.length ? (
-                    <View style={styles.detailAccordionCard}>
-                      <View style={styles.detailAccordionSections}>
-                        {selectedVitalitySections.map((section) => {
-                          return (
-                            <View
-                              key={section.id}
-                              style={[
-                                styles.detailSectionAccordion,
-                                { backgroundColor: section.accentTint },
-                              ]}
-                            >
-                              <Pressable
-                                accessibilityRole="button"
-                                onPress={() => setSelectedVitalitySection(section)}
-                                style={styles.detailAccordionToggle}
-                                testID={`activity-detail-vitality-section-${section.id}`}
-                              >
-                                <View style={styles.detailAccordionCopy}>
-                                  <Text style={styles.detailAccordionTitle}>
-                                    {section.title}
-                                  </Text>
-                                  <Text style={styles.detailAccordionMeta}>
-                                    {section.averageLabel} · {section.rows.length} metrics
-                                  </Text>
-                                </View>
-                                <Text style={styles.detailAccordionAction}>
-                                  Show
-                                </Text>
-                              </Pressable>
-                            </View>
-                          );
-                        })}
-                      </View>
                     </View>
                   ) : null}
                   {selectedActivityLog.moodNotes ? (
@@ -989,74 +1359,6 @@ export default function TrackingOverview({
                 </>
               ) : null}
             </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      <Modal
-        animationType="fade"
-        onRequestClose={() => setSelectedVitalitySection(null)}
-        transparent
-        visible={Boolean(selectedVitalitySection)}
-      >
-        <View style={styles.modalOverlay}>
-          <Pressable
-            style={StyleSheet.absoluteFillObject}
-            onPress={() => setSelectedVitalitySection(null)}
-          />
-          <View style={[styles.modalCard, styles.vitalitySectionModalCard]}>
-            {selectedVitalitySection ? (
-              <>
-                <View style={styles.modalHeaderRow}>
-                  <View style={styles.modalHeaderCopy}>
-                    <Text style={styles.modalTitle}>{selectedVitalitySection.title}</Text>
-                    <Text style={styles.modalSubtitle}>
-                      {selectedVitalitySection.averageLabel} ·{' '}
-                      {selectedVitalitySection.rows.length} metrics
-                    </Text>
-                  </View>
-                  <Pressable
-                    accessibilityLabel="Close"
-                    accessibilityRole="button"
-                    onPress={() => setSelectedVitalitySection(null)}
-                    style={styles.modalHeaderCloseButton}
-                  >
-                    <X color={brandPalette.text} size={16} strokeWidth={2.4} />
-                  </Pressable>
-                </View>
-                <View
-                  style={[
-                    styles.vitalitySectionModalAccent,
-                    { backgroundColor: selectedVitalitySection.accentTint },
-                  ]}
-                >
-                  <ScrollView
-                    contentContainerStyle={styles.vitalitySectionModalBody}
-                    showsVerticalScrollIndicator={false}
-                  >
-                    {selectedVitalitySection.rows.map((item) => (
-                      <View
-                        key={item.key}
-                        style={styles.detailAccordionRow}
-                        testID={`activity-detail-vitality-row-${item.key}`}
-                      >
-                        <View style={styles.detailAccordionRowCopy}>
-                          <Text style={styles.detailAccordionRowTitle}>{item.label}</Text>
-                          <Text style={styles.detailAccordionRowDescriptor}>
-                            {item.descriptor}
-                          </Text>
-                        </View>
-                        <View style={styles.detailAccordionScorePill}>
-                          <Text style={styles.detailAccordionScoreLabel}>
-                            {item.score}/10
-                          </Text>
-                        </View>
-                      </View>
-                    ))}
-                  </ScrollView>
-                </View>
-              </>
-            ) : null}
           </View>
         </View>
       </Modal>
@@ -1104,7 +1406,8 @@ export default function TrackingOverview({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (palette: AppPalette) =>
+  StyleSheet.create({
   screen: {
     gap: 18,
   },
@@ -1114,8 +1417,21 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
+  todayGroup: {
+    gap: 16,
+  },
+  headerCopy: {
+    gap: 2,
+  },
+  brandEyebrow: {
+    color: '#5F695C',
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 1.1,
+    textTransform: 'uppercase',
+  },
   screenTitle: {
-    color: brandPalette.text,
+    color: palette.text,
     fontSize: 28,
     fontWeight: '900',
   },
@@ -1124,10 +1440,10 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: brandPalette.border,
+    borderColor: palette.border,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: brandPalette.surface,
+    backgroundColor: palette.surface,
   },
   tabRow: {
     flexDirection: 'row',
@@ -1137,8 +1453,8 @@ const styles = StyleSheet.create({
   tabChip: {
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: brandPalette.border,
-    backgroundColor: brandPalette.surface,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
@@ -1147,7 +1463,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#EEF3E6',
   },
   tabLabel: {
-    color: brandPalette.textMuted,
+    color: palette.textMuted,
     fontSize: 14,
     fontWeight: '700',
   },
@@ -1160,9 +1476,14 @@ const styles = StyleSheet.create({
   sectionCard: {
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: brandPalette.border,
-    backgroundColor: brandPalette.surface,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
     padding: 16,
+    gap: 14,
+  },
+  trendSectionCard: {
+    backgroundColor: 'transparent',
+    padding: 0,
     gap: 14,
   },
   sectionHeader: {
@@ -1171,26 +1492,31 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
+  trendCardHeaderRow: {
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: 10,
+  },
   sectionTitle: {
-    color: brandPalette.text,
+    color: palette.text,
     fontSize: 19,
     fontWeight: '800',
   },
   placeholderCard: {
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: brandPalette.border,
-    backgroundColor: '#F2EEE3',
+    borderColor: palette.border,
+    backgroundColor: palette.surfaceInset,
     padding: 16,
     gap: 6,
   },
   placeholderTitle: {
-    color: brandPalette.text,
+    color: palette.text,
     fontSize: 16,
     fontWeight: '800',
   },
   placeholderBody: {
-    color: brandPalette.textMuted,
+    color: palette.textMuted,
     fontSize: 14,
     lineHeight: 20,
     fontWeight: '600',
@@ -1203,8 +1529,8 @@ const styles = StyleSheet.create({
   trendViewChip: {
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: brandPalette.border,
-    backgroundColor: brandPalette.surface,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
@@ -1213,7 +1539,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#EEF3E6',
   },
   trendViewLabel: {
-    color: brandPalette.textMuted,
+    color: palette.textMuted,
     fontSize: 13,
     fontWeight: '700',
   },
@@ -1246,9 +1572,9 @@ const styles = StyleSheet.create({
     width: '80%',
     maxWidth: 280,
     borderRadius: 18,
-    backgroundColor: brandPalette.surface,
+    backgroundColor: palette.surface,
     borderWidth: 1,
-    borderColor: brandPalette.border,
+    borderColor: palette.border,
     paddingVertical: 6,
     shadowColor: '#0F140E',
     shadowOpacity: 0.12,
@@ -1268,7 +1594,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#EEF3E6',
   },
   dropdownMenuItemLabel: {
-    color: brandPalette.text,
+    color: palette.text,
     fontSize: 15,
     fontWeight: '700',
   },
@@ -1279,6 +1605,155 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 10,
+  },
+  sectionTitleCentered: {
+    textAlign: 'center',
+  },
+  trendViewTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 2,
+  },
+  trendRangeDropdown: {
+    alignSelf: 'center',
+  },
+  trendRangeStack: {
+    alignItems: 'center',
+    gap: 4,
+  },
+  trendRangeSpanLabel: {
+    color: palette.textMuted,
+    fontSize: 12,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  breakdownLegendRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 18,
+  },
+  vitalityTrendSummaryStack: {
+    gap: 10,
+  },
+  vitalityTrendSummaryCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#DCFCE7',
+    backgroundColor: '#F6FFF8',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 4,
+  },
+  vitalityTrendEyebrow: {
+    color: '#166534',
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+  },
+  vitalityTrendValue: {
+    color: '#14532D',
+    fontSize: 30,
+    fontWeight: '900',
+  },
+  vitalityTrendDeltaValue: {
+    color: '#14532D',
+    fontSize: 26,
+    fontWeight: '900',
+  },
+  vitalityTrendMeta: {
+    color: '#4B5563',
+    fontSize: 13,
+    fontWeight: '600',
+    lineHeight: 18,
+  },
+  vitalityTrendSpanLabel: {
+    color: '#166534',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  timelineToggleButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'center',
+    gap: 6,
+    paddingVertical: 4,
+  },
+  timelineToggleButtonDisabled: {
+    opacity: 0.45,
+  },
+  timelineToggleLabel: {
+    color: '#2E5530',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  assessmentFilterRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  assessmentDateFilterRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  assessmentDateFilterDropdown: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#D5E4C0',
+    backgroundColor: '#EEF3E6',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  assessmentDateFilterDropdownLabel: {
+    color: '#2E5530',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  assessmentFilterChip: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  assessmentFilterChipSelected: {
+    borderColor: '#D5E4C0',
+    backgroundColor: '#EEF3E6',
+  },
+  assessmentFilterChipLabel: {
+    color: palette.textMuted,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  assessmentFilterChipLabelSelected: {
+    color: '#2E5530',
+  },
+  assessmentHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  assessmentDateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  assessmentDateLabel: {
+    color: '#2E5530',
+    fontSize: 14,
+    fontWeight: '700',
   },
   trendLegendItem: {
     flexDirection: 'row',
@@ -1291,12 +1766,12 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   trendLegendLabel: {
-    color: brandPalette.textMuted,
+    color: palette.textMuted,
     fontSize: 12,
     fontWeight: '700',
   },
   inlineNote: {
-    color: brandPalette.textMuted,
+    color: palette.textMuted,
     fontSize: 13,
     fontWeight: '600',
     textAlign: 'center',
@@ -1311,6 +1786,20 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
+  chartXAxisLabel: {
+    color: '#5F695C',
+    fontSize: 12,
+    fontWeight: '700',
+    textAlign: 'center',
+    width: 36,
+  },
+  chartXAxisLabelWide: {
+    color: '#5F695C',
+    fontSize: 11,
+    fontWeight: '700',
+    textAlign: 'center',
+    width: 46,
+  },
   activityList: {
     gap: 10,
   },
@@ -1321,8 +1810,8 @@ const styles = StyleSheet.create({
     gap: 12,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: brandPalette.border,
-    backgroundColor: brandPalette.surface,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
@@ -1331,12 +1820,12 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   activityTitle: {
-    color: brandPalette.text,
+    color: palette.text,
     fontSize: 15,
     fontWeight: '800',
   },
   activityMeta: {
-    color: brandPalette.textMuted,
+    color: palette.textMuted,
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '600',
@@ -1345,7 +1834,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: '#F2EEE3',
+    backgroundColor: palette.surfaceInset,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1353,7 +1842,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   inlineLinkLabel: {
-    color: brandPalette.accent,
+    color: palette.accent,
     fontSize: 14,
     fontWeight: '700',
   },
@@ -1364,7 +1853,7 @@ const styles = StyleSheet.create({
   weekdayRow: {
     flexDirection: 'row',
     borderRadius: 16,
-    backgroundColor: '#F2EEE3',
+    backgroundColor: palette.surfaceInset,
     paddingHorizontal: 4,
     paddingVertical: 8,
   },
@@ -1373,7 +1862,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   weekdayLabel: {
-    color: brandPalette.textMuted,
+    color: palette.textMuted,
     fontSize: 12,
     fontWeight: '700',
     includeFontPadding: false,
@@ -1388,9 +1877,9 @@ const styles = StyleSheet.create({
     width: '12.8%',
     aspectRatio: 1,
     borderRadius: 16,
-    backgroundColor: brandPalette.surface,
+    backgroundColor: palette.surface,
     borderWidth: 1,
-    borderColor: brandPalette.border,
+    borderColor: palette.border,
   },
   calendarCellOutside: {
     opacity: 0.45,
@@ -1400,7 +1889,7 @@ const styles = StyleSheet.create({
     borderColor: '#C7D8AF',
   },
   calendarCellToday: {
-    borderColor: brandPalette.accent,
+    borderColor: palette.accent,
   },
   calendarCellContent: {
     flex: 1,
@@ -1410,14 +1899,17 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   calendarCellLabel: {
-    color: brandPalette.textMuted,
+    color: palette.textMuted,
     fontSize: 13,
     fontWeight: '700',
     includeFontPadding: false,
     lineHeight: 15,
   },
   calendarCellLabelOutside: {
-    color: '#C9C2B1',
+    // Fade relative to in-month labels in both themes (a fixed light gray
+    // reads *brighter* than textMuted on the dark palette).
+    color: palette.textMuted,
+    opacity: 0.55,
   },
   calendarCellLabelLogged: {
     color: '#2E5530',
@@ -1457,7 +1949,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   calendarLegendLabel: {
-    color: brandPalette.textMuted,
+    color: palette.textMuted,
     fontSize: 12,
     fontWeight: '700',
   },
@@ -1473,7 +1965,7 @@ const styles = StyleSheet.create({
     maxWidth: 420,
     maxHeight: '82%',
     borderRadius: 24,
-    backgroundColor: brandPalette.surface,
+    backgroundColor: palette.surface,
     padding: 18,
     gap: 12,
   },
@@ -1492,12 +1984,12 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   modalTitle: {
-    color: brandPalette.text,
+    color: palette.text,
     fontSize: 20,
     fontWeight: '800',
   },
   modalSubtitle: {
-    color: brandPalette.textMuted,
+    color: palette.textMuted,
     fontSize: 14,
     fontWeight: '700',
   },
@@ -1506,31 +1998,23 @@ const styles = StyleSheet.create({
     minHeight: 36,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: brandPalette.border,
-    backgroundColor: '#F2EEE3',
+    borderColor: palette.border,
+    backgroundColor: palette.surfaceInset,
     alignItems: 'center',
     justifyContent: 'center',
   },
   detailBody: {
-    color: brandPalette.text,
+    color: palette.text,
     fontSize: 17,
     fontWeight: '800',
   },
   detailSummaryCard: {
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: brandPalette.border,
-    backgroundColor: '#F2EEE3',
+    borderColor: palette.border,
+    backgroundColor: palette.surfaceInset,
     padding: 14,
     gap: 6,
-  },
-  detailRingsCard: {
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: brandPalette.border,
-    backgroundColor: brandPalette.surface,
-    paddingHorizontal: 12,
-    paddingVertical: 14,
   },
   detailSummaryEyebrow: {
     color: '#2E5530',
@@ -1549,144 +2033,40 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: brandPalette.border,
-    backgroundColor: brandPalette.surface,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
     paddingHorizontal: 12,
     paddingVertical: 10,
     gap: 4,
   },
   detailMetricLabel: {
-    color: brandPalette.textMuted,
+    color: palette.textMuted,
     fontSize: 12,
     fontWeight: '700',
   },
   detailMetricValue: {
-    color: brandPalette.text,
+    color: palette.text,
     fontSize: 15,
     fontWeight: '800',
   },
   detailNoteCard: {
     borderRadius: 16,
-    backgroundColor: '#F2EEE3',
+    backgroundColor: palette.surfaceInset,
     padding: 14,
     gap: 6,
   },
   detailNoteLabel: {
-    color: brandPalette.textMuted,
+    color: palette.textMuted,
     fontSize: 12,
     fontWeight: '800',
     textTransform: 'uppercase',
     letterSpacing: 0.4,
   },
   detailMeta: {
-    color: brandPalette.textMuted,
+    color: palette.textMuted,
     fontSize: 14,
     lineHeight: 20,
     fontWeight: '600',
-  },
-  detailAccordionCard: {
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: brandPalette.border,
-    backgroundColor: brandPalette.surface,
-    overflow: 'hidden',
-  },
-  detailAccordionHeader: {
-    paddingHorizontal: 14,
-    paddingTop: 14,
-    paddingBottom: 8,
-    gap: 2,
-  },
-  detailAccordionSections: {
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingTop: 12,
-    paddingBottom: 12,
-  },
-  detailSectionAccordion: {
-    borderRadius: 16,
-    overflow: 'hidden',
-  },
-  detailAccordionToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  detailAccordionCopy: {
-    flex: 1,
-    gap: 2,
-  },
-  detailAccordionTitle: {
-    color: brandPalette.text,
-    fontSize: 15,
-    fontWeight: '800',
-  },
-  detailAccordionMeta: {
-    color: brandPalette.textMuted,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  detailAccordionAction: {
-    color: brandPalette.accent,
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  detailAccordionBody: {
-    borderTopWidth: 1,
-    borderTopColor: brandPalette.border,
-    backgroundColor: 'rgba(255, 255, 255, 0.72)',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    gap: 10,
-  },
-  detailAccordionRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  detailAccordionRowCopy: {
-    flex: 1,
-    gap: 4,
-  },
-  detailAccordionRowTitle: {
-    color: brandPalette.text,
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  detailAccordionRowDescriptor: {
-    color: brandPalette.textMuted,
-    fontSize: 12,
-    lineHeight: 18,
-    fontWeight: '600',
-  },
-  detailAccordionScorePill: {
-    minWidth: 54,
-    borderRadius: 999,
-    backgroundColor: '#EEF3E6',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  detailAccordionScoreLabel: {
-    color: '#2E5530',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  vitalitySectionModalCard: {
-    maxWidth: 400,
-    gap: 14,
-  },
-  vitalitySectionModalAccent: {
-    borderRadius: 18,
-    padding: 12,
-  },
-  vitalitySectionModalBody: {
-    gap: 10,
   },
   modalActionRow: {
     flexDirection: 'row',
@@ -1701,12 +2081,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   modalActionPrimary: {
-    backgroundColor: brandPalette.accent,
+    backgroundColor: palette.accent,
   },
   modalActionSecondary: {
     borderWidth: 1,
-    borderColor: brandPalette.border,
-    backgroundColor: brandPalette.surface,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
   },
   modalActionPrimaryLabel: {
     color: '#FFFFFF',
@@ -1720,3 +2100,15 @@ const styles = StyleSheet.create({
     gap: 10,
   },
 });
+
+const themedStyles = {
+  light: createStyles(lightPalette),
+  dark: createStyles(darkPalette),
+} as const;
+
+// Module-private helpers render only beneath the default export, which
+// subscribes to the theme and syncs these bindings at render time.
+// eslint-disable-next-line prefer-const
+let palette: AppPalette = darkPalette;
+// eslint-disable-next-line prefer-const
+let styles = themedStyles.dark;

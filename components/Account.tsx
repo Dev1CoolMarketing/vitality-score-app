@@ -16,8 +16,11 @@ import type { AuthUser } from '@tshots/shared/auth';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { IconSymbol } from '@/components/ui/IconSymbol';
+import { useAppTheme } from '@/hooks/useAppTheme';
+import { CONTENT_MAX_WIDTH, TABLET_BREAKPOINT } from '@/styles/layout';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
+import { darkPalette, lightPalette, type AppPalette } from '@/lib/theme/appTheme';
 
 const CURRENT_YEAR = new Date().getFullYear();
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -58,7 +61,6 @@ type AccountProps = {
   }) => Promise<SaveAccountDetailsResult | void>;
   onRegenerateGeneratedName?: () => Promise<void>;
   onDeleteAccount?: () => Promise<void>;
-  onExportData?: () => Promise<void>;
 };
 
 export default function Account({
@@ -67,10 +69,12 @@ export default function Account({
   onSaveAccountDetails,
   onRegenerateGeneratedName,
   onDeleteAccount,
-  onExportData,
 }: AccountProps) {
+  const { palette: themePalette, resolvedTheme } = useAppTheme();
+  palette = themePalette;
+  styles = themedStyles[resolvedTheme];
   const { width } = useWindowDimensions();
-  const isWide = width >= 1024;
+  const isWide = width >= TABLET_BREAKPOINT;
   const {
     disablePush,
     enablePush,
@@ -85,7 +89,6 @@ export default function Account({
   const { refreshing, onRefresh } = usePullToRefresh();
   const [signingOut, setSigningOut] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
-  const [exportingData, setExportingData] = useState(false);
   const [savingDetails, setSavingDetails] = useState(false);
   const [regeneratingName, setRegeneratingName] = useState(false);
   const [accountError, setAccountError] = useState('');
@@ -239,16 +242,6 @@ export default function Account({
     );
   };
 
-  const handleExportData = async () => {
-    if (!onExportData || exportingData) return;
-    setExportingData(true);
-    try {
-      await onExportData();
-    } finally {
-      setExportingData(false);
-    }
-  };
-
   const handleEnablePush = async () => {
     try {
       const enabled = await enablePush();
@@ -353,7 +346,7 @@ export default function Account({
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
-      <View style={[styles.container, isWide && styles.containerWide]}>
+      <View style={styles.container}>
         <View style={[styles.hero, styles.heroBox]}>
           <View style={styles.heroIntro}>
             <Text style={styles.heroEyebrow}>Profile</Text>
@@ -362,20 +355,6 @@ export default function Account({
             <Text style={styles.heroSub}>Joined {joinedLabel}</Text>
           </View>
           <View style={styles.utilityRow}>
-            {onExportData ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={handleExportData}
-                disabled={exportingData}
-                style={[styles.utilityButton, styles.exportButton, exportingData && styles.disabled]}
-              >
-                {exportingData ? (
-                  <ActivityIndicator color="#0F140E" />
-                ) : (
-                  <Text style={[styles.utilityButtonLabel, styles.exportButtonLabel]}>Export Data</Text>
-                )}
-              </Pressable>
-            ) : null}
             {onDeleteAccount ? (
               <Pressable
                 accessibilityRole="button"
@@ -384,7 +363,7 @@ export default function Account({
                 style={[styles.utilityButton, styles.deleteButton, deletingAccount && styles.disabled]}
               >
                 {deletingAccount ? (
-                  <ActivityIndicator color="#8A3220" />
+                  <ActivityIndicator color={palette.dangerText} />
                 ) : (
                   <Text style={[styles.utilityButtonLabel, styles.deleteButtonLabel]}>Delete Account</Text>
                 )}
@@ -397,7 +376,7 @@ export default function Account({
               style={[styles.utilityButton, styles.signOutButton, signingOut && styles.disabled]}
             >
               {signingOut ? (
-                <ActivityIndicator color="#0F140E" />
+                <ActivityIndicator color={palette.text} />
               ) : (
                 <Text style={[styles.utilityButtonLabel, styles.signOutButtonLabel]}>Sign Out</Text>
               )}
@@ -437,21 +416,21 @@ export default function Account({
                 onPress={() => setPushInfoVisible(true)}
                 style={styles.pushInfoButton}
               >
-                <IconSymbol name="info.circle" size={18} color="#5F695C" />
+                <IconSymbol name="info.circle" size={18} color={palette.textMuted} />
               </Pressable>
             </View>
             <View style={styles.pushCompactActions}>
-              {pushBusy ? <ActivityIndicator color="#3C6B3C" /> : null}
+              {pushBusy ? <ActivityIndicator color={palette.accent} /> : null}
               <Switch
                 accessibilityLabel="Push notifications"
                 accessibilityRole="switch"
                 disabled={pushBusy || !pushSupported}
-                ios_backgroundColor="#C9C2B1"
+                ios_backgroundColor={palette.switchTrack}
                 onValueChange={(value) => {
                   void handlePushToggle(value);
                 }}
-                thumbColor={pushEnabled ? '#FFFFFF' : '#F2EEE3'}
-                trackColor={{ false: '#C9C2B1', true: '#3C6B3C' }}
+                thumbColor={palette.switchThumb}
+                trackColor={{ false: palette.switchTrack, true: palette.accent }}
                 value={pushEnabled}
               />
             </View>
@@ -497,7 +476,7 @@ export default function Account({
                   autoCorrect={false}
                   keyboardType="email-address"
                   placeholder="you@example.com"
-                  placeholderTextColor="#5F695C"
+                  placeholderTextColor={palette.textMuted}
                   style={styles.input}
                 />
               </View>
@@ -512,7 +491,7 @@ export default function Account({
                   }}
                   autoCapitalize="words"
                   placeholder="John Doe"
-                  placeholderTextColor="#5F695C"
+                  placeholderTextColor={palette.textMuted}
                   style={[styles.input, !preferredName.trim() && styles.placeholderScript]}
                 />
               </View>
@@ -530,7 +509,7 @@ export default function Account({
                       style={[styles.inlineActionButton, (regeneratingName || savingDetails) && styles.disabled]}
                     >
                       {regeneratingName ? (
-                        <ActivityIndicator color="#3C6B3C" />
+                        <ActivityIndicator color={palette.accent} />
                       ) : (
                         <Text style={styles.inlineActionLabel}>Regenerate</Text>
                       )}
@@ -548,7 +527,7 @@ export default function Account({
                     autoCapitalize="none"
                     autoCorrect={false}
                     placeholder="swift-otter-1234"
-                    placeholderTextColor="#5F695C"
+                    placeholderTextColor={palette.textMuted}
                     style={styles.generatedNameInput}
                   />
                 </View>
@@ -570,7 +549,7 @@ export default function Account({
                   keyboardType="number-pad"
                   maxLength={4}
                   placeholder="1990"
-                  placeholderTextColor="#5F695C"
+                  placeholderTextColor={palette.textMuted}
                   style={styles.input}
                 />
               </View>
@@ -663,10 +642,10 @@ const SectionCard = ({ children }: { children: ReactNode }) => (
   <View style={styles.card}>{children}</View>
 );
 
-const styles = StyleSheet.create({
+const createStyles = (palette: AppPalette) => StyleSheet.create({
   scroll: {
     flex: 1,
-    backgroundColor: '#F2EEE3',
+    backgroundColor: palette.background,
   },
   content: {
     paddingHorizontal: 16,
@@ -676,11 +655,9 @@ const styles = StyleSheet.create({
   },
   container: {
     width: '100%',
-    gap: 12,
-  },
-  containerWide: {
-    width: '50%',
+    maxWidth: CONTENT_MAX_WIDTH,
     alignSelf: 'center',
+    gap: 12,
   },
   hero: {
     borderRadius: 16,
@@ -688,27 +665,27 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   heroBox: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: palette.backgroundElevated,
     borderWidth: 1,
-    borderColor: '#D7D1C2',
+    borderColor: palette.border,
   },
   heroIntro: {
     gap: 6,
   },
   heroEyebrow: {
-    color: '#2E5530',
+    color: palette.accent,
     fontSize: 16,
     letterSpacing: 2,
     fontWeight: '700',
     textTransform: 'uppercase',
   },
   heroTitle: {
-    color: '#3C6B3C',
+    color: palette.accent,
     fontSize: 22,
     fontWeight: '700',
   },
   heroSub: {
-    color: '#0F140E',
+    color: palette.text,
     fontSize: 16,
   },
   utilityRow: {
@@ -731,32 +708,25 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textAlign: 'center',
   },
-  exportButton: {
-    borderColor: '#3C6B3C',
-    backgroundColor: '#EEF3E6',
-  },
-  exportButtonLabel: {
-    color: '#0F140E',
-  },
   deleteButton: {
-    borderColor: '#D8B7AE',
-    backgroundColor: '#F4E7E1',
+    borderColor: palette.dangerText,
+    backgroundColor: palette.pillMuted,
   },
   deleteButtonLabel: {
-    color: '#8A3220',
+    color: palette.dangerText,
   },
   signOutButton: {
-    borderColor: '#C9C2B1',
-    backgroundColor: '#FFFFFF',
+    borderColor: palette.border,
+    backgroundColor: palette.surfaceInset,
   },
   signOutButtonLabel: {
-    color: '#0F140E',
+    color: palette.text,
   },
   card: {
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#D7D1C2',
-    backgroundColor: '#FFFFFF',
+    borderColor: palette.border,
+    backgroundColor: palette.backgroundElevated,
     padding: 12,
   },
   accountHeaderRow: {
@@ -768,14 +738,14 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#0F140E',
+    color: palette.text,
   },
   editButton: {
     minHeight: 36,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#D5E4C0',
-    backgroundColor: '#F2EEE3',
+    borderColor: palette.border,
+    backgroundColor: palette.surfaceInset,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 14,
@@ -784,12 +754,12 @@ const styles = StyleSheet.create({
   editButtonLabel: {
     fontSize: 13,
     fontWeight: '800',
-    color: '#3C6B3C',
+    color: palette.accent,
     textTransform: 'uppercase',
   },
   cardDescription: {
     fontSize: 16,
-    color: '#5F695C',
+    color: palette.textMuted,
     marginTop: 8,
   },
   summaryStack: {
@@ -799,7 +769,7 @@ const styles = StyleSheet.create({
   summaryRow: {
     gap: 4,
     borderRadius: 12,
-    backgroundColor: '#F2EEE3',
+    backgroundColor: palette.surfaceInset,
     paddingHorizontal: 12,
     paddingVertical: 12,
   },
@@ -808,15 +778,15 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 1,
     textTransform: 'uppercase',
-    color: '#5F695C',
+    color: palette.textMuted,
   },
   summaryValue: {
     fontSize: 16,
     lineHeight: 22,
-    color: '#0F140E',
+    color: palette.text,
   },
   noticeSuccessText: {
-    color: '#447744',
+    color: palette.successText,
     fontSize: 15,
     marginTop: 12,
   },
@@ -835,7 +805,7 @@ const styles = StyleSheet.create({
   pushCompactLabel: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0F140E',
+    color: palette.text,
   },
   pushInfoButton: {
     width: 28,
@@ -860,11 +830,11 @@ const styles = StyleSheet.create({
   },
   modalScrim: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(15, 20, 14, 0.45)',
+    backgroundColor: palette.overlay,
   },
   modalPanel: {
     width: '100%',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: palette.surfaceRaised,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 20,
@@ -893,12 +863,12 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 1,
     textTransform: 'uppercase',
-    color: '#2E5530',
+    color: palette.accent,
   },
   modalCloseButton: {
     minHeight: 34,
     borderRadius: 999,
-    backgroundColor: '#F2EEE3',
+    backgroundColor: palette.surfaceInset,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 12,
@@ -907,7 +877,7 @@ const styles = StyleSheet.create({
   modalCloseButtonLabel: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0F140E',
+    color: palette.text,
   },
   modalContent: {
     gap: 12,
@@ -916,24 +886,24 @@ const styles = StyleSheet.create({
     fontSize: 22,
     lineHeight: 28,
     fontWeight: '700',
-    color: '#0F140E',
+    color: palette.text,
   },
   modalBody: {
     fontSize: 16,
     lineHeight: 24,
-    color: '#5F695C',
+    color: palette.textMuted,
   },
   modalMeta: {
     fontSize: 14,
     lineHeight: 20,
-    color: '#5F695C',
+    color: palette.textMuted,
   },
   modalFooter: {
     paddingTop: 4,
   },
   modalPrimaryButton: {
     borderRadius: 14,
-    backgroundColor: '#3C6B3C',
+    backgroundColor: '#447744',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
@@ -956,14 +926,14 @@ const styles = StyleSheet.create({
   fieldLabel: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0F140E',
+    color: palette.text,
   },
   inlineActionButton: {
     minHeight: 34,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#D5E4C0',
-    backgroundColor: '#F2EEE3',
+    borderColor: palette.border,
+    backgroundColor: palette.surfaceInset,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 12,
@@ -972,18 +942,18 @@ const styles = StyleSheet.create({
   inlineActionLabel: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#3C6B3C',
+    color: palette.accent,
     textTransform: 'uppercase',
   },
   input: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#D7D1C2',
-    backgroundColor: '#FFFFFF',
+    borderColor: palette.border,
+    backgroundColor: palette.surfaceInset,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 16,
-    color: '#0F140E',
+    color: palette.text,
   },
   generatedNameRow: {
     flexDirection: 'row',
@@ -991,36 +961,44 @@ const styles = StyleSheet.create({
     gap: 10,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#D7D1C2',
-    backgroundColor: '#FFFFFF',
+    borderColor: palette.border,
+    backgroundColor: palette.surfaceInset,
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
   generatedNamePrefix: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#5F695C',
+    color: palette.textMuted,
   },
   generatedNameInput: {
     flex: 1,
     fontSize: 16,
-    color: '#0F140E',
+    color: palette.text,
     padding: 0,
   },
   helperText: {
     fontSize: 13,
     lineHeight: 18,
-    color: '#5F695C',
+    color: palette.textMuted,
   },
   placeholderScript: {
     fontStyle: 'italic',
     fontWeight: '300',
   },
   errorText: {
-    color: '#8A3220',
+    color: palette.dangerText,
     fontSize: 16,
   },
   disabled: {
     opacity: 0.5,
   },
 });
+
+const themedStyles = {
+  light: createStyles(lightPalette),
+  dark: createStyles(darkPalette),
+} as const;
+
+let palette: AppPalette = darkPalette;
+let styles = themedStyles.dark;

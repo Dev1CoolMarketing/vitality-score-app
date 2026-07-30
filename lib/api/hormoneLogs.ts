@@ -42,6 +42,7 @@ export interface HormoneLog {
   exerciseIntensity?: string | null;
   sleepHours?: number | null;
   stressLevel?: number | null;
+  hydrationOz?: number | null;
   weightLbs?: number | null;
   createdAt: string;
 }
@@ -75,8 +76,37 @@ export type HormoneLogPayload = Partial<{
   exerciseIntensity?: string | null;
   sleepHours?: number | null;
   stressLevel?: number | null;
+  hydrationOz?: number | null;
   weightLbs?: number | null;
 }>;
+
+const listMine = (token: string, params?: { limit?: number; offset?: number }) => {
+  const search = new URLSearchParams();
+  if (params?.limit) search.set('limit', String(params.limit));
+  if (params?.offset) search.set('offset', String(params.offset));
+  const suffix = search.toString() ? `?${search.toString()}` : '';
+  return apiRequest<HormoneLog[]>(`/hormone-logs/me${suffix}`, {
+    token,
+  });
+};
+
+const listMineAll = async (token: string, pageSize = 200) => {
+  const allLogs: HormoneLog[] = [];
+  let offset = 0;
+
+  while (true) {
+    const page = await listMine(token, { limit: pageSize, offset });
+    allLogs.push(...page);
+
+    if (page.length < pageSize) {
+      break;
+    }
+
+    offset += page.length;
+  }
+
+  return allLogs;
+};
 
 export const hormoneLogsApi = {
   create: (token: string, payload: HormoneLogPayload) =>
@@ -89,15 +119,8 @@ export const hormoneLogsApi = {
     apiRequest<HormoneLog | null>('/hormone-logs/latest', {
       token,
     }),
-  listMine: (token: string, params?: { limit?: number; offset?: number }) => {
-    const search = new URLSearchParams();
-    if (params?.limit) search.set('limit', String(params.limit));
-    if (params?.offset) search.set('offset', String(params.offset));
-    const suffix = search.toString() ? `?${search.toString()}` : '';
-    return apiRequest<HormoneLog[]>(`/hormone-logs/me${suffix}`, {
-      token,
-    });
-  },
+  listMine,
+  listMineAll,
   delete: (token: string, id: string) =>
     apiRequest<void>(`/hormone-logs/${id}`, {
       method: 'DELETE',

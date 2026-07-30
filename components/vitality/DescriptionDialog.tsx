@@ -12,10 +12,8 @@ import {
 } from 'react-native';
 
 import type { MetricDescriptor } from '@/components/vitality/config';
-import DescriptorCopyText, {
-  getDescriptorToneColor,
-} from '@/components/vitality/DescriptorCopyText';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import CitationList from '@/components/vitality/CitationList';
 import InlineFormattedText from '@/components/vitality/InlineFormattedText';
 import type { AppPalette } from '@/lib/theme/appTheme';
 
@@ -115,6 +113,14 @@ export default function DescriptionDialog({
             <Text style={styles.title}>{metric.label}</Text>
             <Text style={styles.definition}>{metric.definition}</Text>
 
+            <View style={styles.disclaimerBanner}>
+              <Text style={styles.disclaimerText}>
+                This information is for general education only — it is not medical
+                advice, diagnosis, or treatment. Talk to a licensed physician
+                before making any medical decisions.
+              </Text>
+            </View>
+
             {supplementalSections.length ? (
               <View style={styles.noteSection}>
                 {supplementalSections.map((section) => (
@@ -145,23 +151,7 @@ export default function DescriptionDialog({
                         ))}
                       </View>
                     ) : null}
-                    {(section.citations ?? []).length ? (
-                      <View style={styles.noteBulletList}>
-                        {(section.citations ?? []).map((citation, index) => (
-                          <View
-                            key={`${section.title}-citation-${index}`}
-                            style={styles.noteBulletRow}
-                          >
-                            <Text style={styles.noteBulletGlyph}>•</Text>
-                            <InlineFormattedText
-                              boldStyle={styles.noteInlineBold}
-                              style={styles.noteBulletText}
-                              text={citation}
-                            />
-                          </View>
-                        ))}
-                      </View>
-                    ) : null}
+                    <CitationList citations={section.citations} />
                     {section.keyTakeaway ? (
                       <View style={styles.takeawayCard}>
                         <Text style={styles.takeawayLabel}>Key takeaway</Text>
@@ -176,42 +166,6 @@ export default function DescriptionDialog({
                 ))}
               </View>
             ) : null}
-
-            <View style={styles.scaleSection}>
-              <View style={styles.scaleCard}>
-                <View style={styles.badge}>
-                  <Text style={styles.badgeLabel}>0</Text>
-                </View>
-                <View style={styles.scaleCopy}>
-                  <DescriptorCopyText
-                    bracketStyle={styles.scaleAnchorBracket}
-                    lineStyle={styles.scaleAnchor}
-                    text={metric.low.anchor}
-                    toneColor={getDescriptorToneColor(0)}
-                  />
-                  {metric.low.detail ? (
-                    <Text style={styles.scaleDetail}>{metric.low.detail}</Text>
-                  ) : null}
-                </View>
-              </View>
-
-              <View style={styles.scaleCard}>
-                <View style={styles.badge}>
-                  <Text style={styles.badgeLabel}>10</Text>
-                </View>
-                <View style={styles.scaleCopy}>
-                  <DescriptorCopyText
-                    bracketStyle={styles.scaleAnchorBracket}
-                    lineStyle={styles.scaleAnchor}
-                    text={metric.high.anchor}
-                    toneColor={getDescriptorToneColor(10)}
-                  />
-                  {metric.high.detail ? (
-                    <Text style={styles.scaleDetail}>{metric.high.detail}</Text>
-                  ) : null}
-                </View>
-              </View>
-            </View>
 
             <Pressable
               ref={gotItRef}
@@ -284,8 +238,20 @@ const createStyles = (palette: AppPalette) =>
       fontSize: 15,
       lineHeight: 22,
     },
-    scaleSection: {
-      gap: 12,
+    disclaimerBanner: {
+      padding: 12,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor:
+        palette.background === '#0F140E' ? 'rgba(216, 183, 174, 0.40)' : '#E4D2CB',
+      backgroundColor:
+        palette.background === '#0F140E' ? 'rgba(138, 50, 32, 0.20)' : '#F7EFEC',
+    },
+    disclaimerText: {
+      color: palette.text,
+      fontSize: 13,
+      lineHeight: 19,
+      fontWeight: '600',
     },
     noteSection: {
       gap: 12,
@@ -358,48 +324,6 @@ const createStyles = (palette: AppPalette) =>
       fontSize: 14,
       lineHeight: 20,
       fontWeight: '600',
-    },
-    scaleCard: {
-      flexDirection: 'row',
-      gap: 12,
-      padding: 14,
-      borderRadius: 18,
-      borderWidth: 1,
-      borderColor: palette.border,
-      backgroundColor: palette.surfaceMuted,
-    },
-    badge: {
-      width: 34,
-      height: 34,
-      borderRadius: 17,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: palette.primary,
-    },
-    badgeLabel: {
-      color: palette.surface,
-      fontSize: 14,
-      fontWeight: '800',
-    },
-    scaleCopy: {
-      flex: 1,
-      gap: 4,
-    },
-    scaleAnchor: {
-      color: palette.text,
-      fontSize: 17,
-      lineHeight: 22,
-      fontWeight: '800',
-    },
-    scaleAnchorBracket: {
-      fontSize: 14,
-      lineHeight: 18,
-      fontWeight: '800',
-    },
-    scaleDetail: {
-      color: palette.textMuted,
-      fontSize: 14,
-      lineHeight: 20,
     },
     primaryButton: {
       minHeight: 46,

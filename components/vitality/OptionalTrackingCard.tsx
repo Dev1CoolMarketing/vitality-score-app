@@ -33,8 +33,9 @@ import type {
   VitalityTrackingFieldErrorKey,
   VitalityTrackingFieldErrors,
 } from '@/components/vitality/types';
-import type { VitalityTrackingPreferences } from '@/lib/api/customers';
+import type { VitalityTrackingToggleKey } from '@/lib/api/customers';
 import type { AppPalette } from '@/lib/theme/appTheme';
+import { TRADEMARK_NAME } from '@/lib/branding';
 
 type OptionalTrackingCardProps = {
   errors: VitalityTrackingFieldErrors;
@@ -43,7 +44,7 @@ type OptionalTrackingCardProps = {
     updates: Partial<Omit<VitalityTrackingDraftValues, 'preferences'>>,
   ) => void;
   onClearError: (key: VitalityTrackingFieldErrorKey) => void;
-  onTogglePreference: (key: keyof VitalityTrackingPreferences) => void;
+  onTogglePreference: (key: VitalityTrackingToggleKey) => void;
   values: VitalityTrackingDraftValues;
 };
 
@@ -56,7 +57,7 @@ const stressDescriptors = buildSliderDescriptorMap(
   optionalTrackingSliderCopy.stressLevel.scoreOffset,
 );
 
-const preferenceIcons: Record<keyof VitalityTrackingPreferences, LucideIcon> = {
+const preferenceIcons: Record<VitalityTrackingToggleKey, LucideIcon> = {
   includeTestosterone: Droplet,
   includeExercise: Dumbbell,
   includeSleep: Moon,
@@ -105,7 +106,7 @@ export default function OptionalTrackingCard({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="What is optional tracking?"
-              accessibilityHint="Optional tracking helps explain and sharpen your Vitality Score"
+              accessibilityHint={`Optional tracking helps explain and sharpen your ${TRADEMARK_NAME}`}
               hitSlop={8}
               onPress={() => setInfoOpen(true)}
               style={styles.infoButton}
@@ -450,8 +451,7 @@ export default function OptionalTrackingCard({
               </Pressable>
             </View>
             <Text style={styles.optionalHint}>
-              Adding these details helps explain and sharpen your Vitality
-              Score™ over time. Skip anything you like — your score still works
+              Adding these details helps explain and sharpen your {TRADEMARK_NAME}™ over time. Skip anything you like — your score still works
               without them.
             </Text>
           </View>
@@ -704,7 +704,7 @@ const createStyles = (palette: AppPalette) =>
     lineHeight: 22,
   },
   errorText: {
-    color: palette.danger,
+    color: palette.dangerText,
     fontSize: 13,
     lineHeight: 18,
   },

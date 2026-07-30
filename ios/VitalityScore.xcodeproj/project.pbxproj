@@ -8,26 +8,26 @@
 
 /* Begin PBXBuildFile section */
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
+		1AC303E1F18AE76E74715A22 /* libPods-VitalityScore.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 2C569C526877FB6CEF31AE37 /* libPods-VitalityScore.a */; };
 		3E461D99554A48A4959DE609 /* SplashScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */; };
-		B18B4E9799DA35FA47BFCFFD /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D4BEB6F2FE8C4704568889A8 /* PrivacyInfo.xcprivacy */; };
-		B7506D82C9701D06D700A79F /* libPods-VitalityScore.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 63724B096CA8FD17955D99FB /* libPods-VitalityScore.a */; };
 		BB2F792D24A3F905000567C9 /* Expo.plist in Resources */ = {isa = PBXBuildFile; fileRef = BB2F792C24A3F905000567C9 /* Expo.plist */; };
-		BBC61761FC968A7C517C91DB /* ExpoModulesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 834138DC9FD6373B2F08ACF4 /* ExpoModulesProvider.swift */; };
+		C28C5B1244BE698602E7E4F5 /* ExpoModulesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9474AF5473E5C24758BCB180 /* ExpoModulesProvider.swift */; };
 		F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11748412D0307B40044C1D9 /* AppDelegate.swift */; };
+		FD65DF5A8180576E77F0617E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D87D71A875FA1885979E8A13 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		13B07F961A680F5B00A75B9A /* VitalityScore.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = VitalityScore.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = VitalityScore/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = VitalityScore/Info.plist; sourceTree = "<group>"; };
-		63724B096CA8FD17955D99FB /* libPods-VitalityScore.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-VitalityScore.a"; sourceTree = BUILT_PRODUCTS_DIR; };
-		834138DC9FD6373B2F08ACF4 /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-VitalityScore/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
+		2C569C526877FB6CEF31AE37 /* libPods-VitalityScore.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-VitalityScore.a"; sourceTree = BUILT_PRODUCTS_DIR; };
+		374CF8D3A9510A17591C6D68 /* Pods-VitalityScore.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-VitalityScore.release.xcconfig"; path = "Target Support Files/Pods-VitalityScore/Pods-VitalityScore.release.xcconfig"; sourceTree = "<group>"; };
+		9474AF5473E5C24758BCB180 /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-VitalityScore/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
 		AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = SplashScreen.storyboard; path = VitalityScore/SplashScreen.storyboard; sourceTree = "<group>"; };
 		BB2F792C24A3F905000567C9 /* Expo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = Expo.plist; sourceTree = "<group>"; };
-		BC6310610A9277663A63FD14 /* Pods-VitalityScore.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-VitalityScore.debug.xcconfig"; path = "Target Support Files/Pods-VitalityScore/Pods-VitalityScore.debug.xcconfig"; sourceTree = "<group>"; };
-		D4BEB6F2FE8C4704568889A8 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; name = PrivacyInfo.xcprivacy; path = VitalityScore/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
-		E2CB141A4BF57EC014666526 /* Pods-VitalityScore.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-VitalityScore.release.xcconfig"; path = "Target Support Files/Pods-VitalityScore/Pods-VitalityScore.release.xcconfig"; sourceTree = "<group>"; };
+		D87D71A875FA1885979E8A13 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; name = PrivacyInfo.xcprivacy; path = VitalityScore/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
+		F0E53E3EFA2F656D23557122 /* Pods-VitalityScore.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-VitalityScore.debug.xcconfig"; path = "Target Support Files/Pods-VitalityScore/Pods-VitalityScore.debug.xcconfig"; sourceTree = "<group>"; };
 		F11748412D0307B40044C1D9 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = VitalityScore/AppDelegate.swift; sourceTree = "<group>"; };
 		F11748442D0722820044C1D9 /* VitalityScore-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "VitalityScore-Bridging-Header.h"; path = "VitalityScore/VitalityScore-Bridging-Header.h"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -37,7 +37,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				B7506D82C9701D06D700A79F /* libPods-VitalityScore.a in Frameworks */,
+				1AC303E1F18AE76E74715A22 /* libPods-VitalityScore.a in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -53,7 +53,25 @@
 				13B07FB51A68108700A75B9A /* Images.xcassets */,
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */,
-				D4BEB6F2FE8C4704568889A8 /* PrivacyInfo.xcprivacy */,
+				D87D71A875FA1885979E8A13 /* PrivacyInfo.xcprivacy */,
+			);
+			name = VitalityScore;
+			sourceTree = "<group>";
+		};
+		1E850A6626AF7A18C0AD5D88 /* Pods */ = {
+			isa = PBXGroup;
+			children = (
+				F0E53E3EFA2F656D23557122 /* Pods-VitalityScore.debug.xcconfig */,
+				374CF8D3A9510A17591C6D68 /* Pods-VitalityScore.release.xcconfig */,
+			);
+			name = Pods;
+			path = Pods;
+			sourceTree = "<group>";
+		};
+		25156362AE535617F68DF4B7 /* VitalityScore */ = {
+			isa = PBXGroup;
+			children = (
+				9474AF5473E5C24758BCB180 /* ExpoModulesProvider.swift */,
 			);
 			name = VitalityScore;
 			sourceTree = "<group>";
@@ -62,17 +80,9 @@
 			isa = PBXGroup;
 			children = (
 				ED297162215061F000B7C4FE /* JavaScriptCore.framework */,
-				63724B096CA8FD17955D99FB /* libPods-VitalityScore.a */,
+				2C569C526877FB6CEF31AE37 /* libPods-VitalityScore.a */,
 			);
 			name = Frameworks;
-			sourceTree = "<group>";
-		};
-		58F1B184F991AF366B89F4C7 /* VitalityScore */ = {
-			isa = PBXGroup;
-			children = (
-				834138DC9FD6373B2F08ACF4 /* ExpoModulesProvider.swift */,
-			);
-			name = VitalityScore;
 			sourceTree = "<group>";
 		};
 		832341AE1AAA6A7D00B99B32 /* Libraries */ = {
@@ -89,8 +99,8 @@
 				832341AE1AAA6A7D00B99B32 /* Libraries */,
 				83CBBA001A601CBA00E9B192 /* Products */,
 				2D16E6871FA4F8E400B85C8A /* Frameworks */,
-				95E66B14E35B0001FC9E7AD0 /* Pods */,
-				A4E8BC77BB74F866172D1191 /* ExpoModulesProviders */,
+				1E850A6626AF7A18C0AD5D88 /* Pods */,
+				D4FBA118FBB47144690BA09C /* ExpoModulesProviders */,
 			);
 			indentWidth = 2;
 			sourceTree = "<group>";
@@ -105,24 +115,6 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
-		95E66B14E35B0001FC9E7AD0 /* Pods */ = {
-			isa = PBXGroup;
-			children = (
-				BC6310610A9277663A63FD14 /* Pods-VitalityScore.debug.xcconfig */,
-				E2CB141A4BF57EC014666526 /* Pods-VitalityScore.release.xcconfig */,
-			);
-			name = Pods;
-			path = Pods;
-			sourceTree = "<group>";
-		};
-		A4E8BC77BB74F866172D1191 /* ExpoModulesProviders */ = {
-			isa = PBXGroup;
-			children = (
-				58F1B184F991AF366B89F4C7 /* VitalityScore */,
-			);
-			name = ExpoModulesProviders;
-			sourceTree = "<group>";
-		};
 		BB2F792B24A3F905000567C9 /* Supporting */ = {
 			isa = PBXGroup;
 			children = (
@@ -130,6 +122,14 @@
 			);
 			name = Supporting;
 			path = VitalityScore/Supporting;
+			sourceTree = "<group>";
+		};
+		D4FBA118FBB47144690BA09C /* ExpoModulesProviders */ = {
+			isa = PBXGroup;
+			children = (
+				25156362AE535617F68DF4B7 /* VitalityScore */,
+			);
+			name = ExpoModulesProviders;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -140,13 +140,13 @@
 			buildConfigurationList = 13B07F931A680F5B00A75B9A /* Build configuration list for PBXNativeTarget "VitalityScore" */;
 			buildPhases = (
 				08A4A3CD28434E44B6B9DE2E /* [CP] Check Pods Manifest.lock */,
-				2F84018DC4BB49896E01420F /* [Expo] Configure project */,
+				A591331A29851C83DFD3509E /* [Expo] Configure project */,
 				13B07F871A680F5B00A75B9A /* Sources */,
 				13B07F8C1A680F5B00A75B9A /* Frameworks */,
 				13B07F8E1A680F5B00A75B9A /* Resources */,
 				00DD1BFF1BD5951E006B06BC /* Bundle React Native code and images */,
 				800E24972A6A228C8D4807E9 /* [CP] Copy Pods Resources */,
-				B4518ED336687E4E73B5C3D0 /* [CP] Embed Pods Frameworks */,
+				551DA95611865E42DD57D1EE /* [CP] Embed Pods Frameworks */,
 			);
 			buildRules = (
 			);
@@ -196,7 +196,7 @@
 				BB2F792D24A3F905000567C9 /* Expo.plist in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
 				3E461D99554A48A4959DE609 /* SplashScreen.storyboard in Resources */,
-				B18B4E9799DA35FA47BFCFFD /* PrivacyInfo.xcprivacy in Resources */,
+				FD65DF5A8180576E77F0617E /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -242,29 +242,27 @@
 			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
 			showEnvVarsInLog = 0;
 		};
-		2F84018DC4BB49896E01420F /* [Expo] Configure project */ = {
+		551DA95611865E42DD57D1EE /* [CP] Embed Pods Frameworks */ = {
 			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
 			files = (
 			);
-			inputFileListPaths = (
-			);
 			inputPaths = (
-				"$(SRCROOT)/.xcode.env",
-				"$(SRCROOT)/.xcode.env.local",
-				"$(SRCROOT)/VitalityScore/VitalityScore.entitlements",
-				"$(SRCROOT)/Pods/Target Support Files/Pods-VitalityScore/expo-configure-project.sh",
+				"${PODS_ROOT}/Target Support Files/Pods-VitalityScore/Pods-VitalityScore-frameworks.sh",
+				"${PODS_XCFRAMEWORKS_BUILD_DIR}/React-Core-prebuilt/React.framework/React",
+				"${PODS_XCFRAMEWORKS_BUILD_DIR}/ReactNativeDependencies/ReactNativeDependencies.framework/ReactNativeDependencies",
+				"${PODS_XCFRAMEWORKS_BUILD_DIR}/hermes-engine/Pre-built/hermes.framework/hermes",
 			);
-			name = "[Expo] Configure project";
-			outputFileListPaths = (
-			);
+			name = "[CP] Embed Pods Frameworks";
 			outputPaths = (
-				"$(SRCROOT)/Pods/Target Support Files/Pods-VitalityScore/ExpoModulesProvider.swift",
+				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/React.framework",
+				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/ReactNativeDependencies.framework",
+				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/hermes.framework",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# This script configures Expo modules and generates the modules provider file.\nbash -l -c \"./Pods/Target\\ Support\\ Files/Pods-VitalityScore/expo-configure-project.sh\"\n";
+			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-VitalityScore/Pods-VitalityScore-frameworks.sh\"\n";
+			showEnvVarsInLog = 0;
 		};
 		800E24972A6A228C8D4807E9 /* [CP] Copy Pods Resources */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -314,35 +312,29 @@
 			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-VitalityScore/Pods-VitalityScore-resources.sh\"\n";
 			showEnvVarsInLog = 0;
 		};
-		B4518ED336687E4E73B5C3D0 /* [CP] Embed Pods Frameworks */ = {
+		A591331A29851C83DFD3509E /* [Expo] Configure project */ = {
 			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
 			files = (
 			);
-			inputPaths = (
-				"${PODS_ROOT}/Target Support Files/Pods-VitalityScore/Pods-VitalityScore-frameworks.sh",
-				"${BUILT_PRODUCTS_DIR}/MapboxMaps/MapboxMaps.framework",
-				"${PODS_XCFRAMEWORKS_BUILD_DIR}/MapboxCommon/MapboxCommon.framework/MapboxCommon",
-				"${PODS_XCFRAMEWORKS_BUILD_DIR}/MapboxCoreMaps/MapboxCoreMaps.framework/MapboxCoreMaps",
-				"${PODS_XCFRAMEWORKS_BUILD_DIR}/React-Core-prebuilt/React.framework/React",
-				"${PODS_XCFRAMEWORKS_BUILD_DIR}/ReactNativeDependencies/ReactNativeDependencies.framework/ReactNativeDependencies",
-				"${PODS_XCFRAMEWORKS_BUILD_DIR}/Turf/Turf.framework/Turf",
-				"${PODS_XCFRAMEWORKS_BUILD_DIR}/hermes-engine/Pre-built/hermes.framework/hermes",
+			inputFileListPaths = (
 			);
-			name = "[CP] Embed Pods Frameworks";
+			inputPaths = (
+				"$(SRCROOT)/.xcode.env",
+				"$(SRCROOT)/.xcode.env.local",
+				"$(SRCROOT)/VitalityScore/VitalityScore.entitlements",
+				"$(SRCROOT)/Pods/Target Support Files/Pods-VitalityScore/expo-configure-project.sh",
+			);
+			name = "[Expo] Configure project";
+			outputFileListPaths = (
+			);
 			outputPaths = (
-				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/MapboxMaps.framework",
-				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/MapboxCommon.framework",
-				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/MapboxCoreMaps.framework",
-				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/React.framework",
-				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/ReactNativeDependencies.framework",
-				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/Turf.framework",
-				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/hermes.framework",
+				"$(SRCROOT)/Pods/Target Support Files/Pods-VitalityScore/ExpoModulesProvider.swift",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-VitalityScore/Pods-VitalityScore-frameworks.sh\"\n";
-			showEnvVarsInLog = 0;
+			shellScript = "# This script configures Expo modules and generates the modules provider file.\nbash -l -c \"./Pods/Target\\ Support\\ Files/Pods-VitalityScore/expo-configure-project.sh\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -352,7 +344,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */,
-				BBC61761FC968A7C517C91DB /* ExpoModulesProvider.swift in Sources */,
+				C28C5B1244BE698602E7E4F5 /* ExpoModulesProvider.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -361,7 +353,7 @@
 /* Begin XCBuildConfiguration section */
 		13B07F941A680F5B00A75B9A /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = BC6310610A9277663A63FD14 /* Pods-VitalityScore.debug.xcconfig */;
+			baseConfigurationReference = F0E53E3EFA2F656D23557122 /* Pods-VitalityScore.debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
@@ -378,7 +370,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.1;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -397,7 +389,7 @@
 		};
 		13B07F951A680F5B00A75B9A /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = E2CB141A4BF57EC014666526 /* Pods-VitalityScore.release.xcconfig */;
+			baseConfigurationReference = 374CF8D3A9510A17591C6D68 /* Pods-VitalityScore.release.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
@@ -409,7 +401,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.1;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",

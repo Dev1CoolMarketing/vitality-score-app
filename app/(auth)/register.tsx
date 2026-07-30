@@ -14,6 +14,7 @@ import { Link, Redirect, useRouter } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
 import { TERMS_AND_SERVICES_VERSION } from '@/lib/termsAndServicesContent';
 import { MINIMUM_SIGNUP_AGE, isAtLeastMinimumAge } from '@tshots/shared/auth';
+import { TRADEMARK_NAME } from '@/lib/branding';
 
 export default function RegisterScreen() {
   const router = useRouter();
@@ -158,7 +159,7 @@ export default function RegisterScreen() {
         </View>
         <View style={styles.cardShell}>
           <View style={styles.headingBlock}>
-            <Text style={styles.kicker}>Vitality Score</Text>
+            <Text style={styles.kicker}>{TRADEMARK_NAME}</Text>
             <Text style={styles.title}>Create your account</Text>
             <Text style={styles.subtitle}>
               {status === 'loading' ? 'Checking your session…' : 'Let’s set up your secure login.'}

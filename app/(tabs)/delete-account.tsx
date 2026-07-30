@@ -6,6 +6,7 @@ import {
   LEGAL_EMAIL_PRIVACY,
   LEGAL_PRIVACY_ADDRESS_LINES,
 } from '@/lib/legalContent';
+import { TRADEMARK_NAME, VITALITY_WORD_LC } from '@/lib/branding';
 
 const LAST_UPDATED = 'May 26, 2026';
 
@@ -15,14 +16,14 @@ const sections: LegalSection[] = [
   {
     title: 'Delete Your Account',
     paragraphs: [
-      `You can request that your Vitality Score account and all associated personal data be deleted at any time. ${LEGAL_DOMAIN} offers two ways to do this: directly inside the app, or by contacting our privacy team if you no longer have access to your account.`,
+      `You can request that your ${TRADEMARK_NAME} account and all associated personal data be deleted at any time. ${LEGAL_DOMAIN} offers two ways to do this: directly inside the app, or by contacting our privacy team if you no longer have access to your account.`,
     ],
   },
   {
     title: 'Delete From Inside the App (Recommended)',
     paragraphs: [
       joinLines(
-        '1. Open the Vitality Score app and sign in.',
+        `1. Open the ${TRADEMARK_NAME} app and sign in.`,
         '2. Go to the More tab (or open the Account screen).',
         '3. Tap "Delete account".',
         '4. Confirm the destructive action in the alert.',
@@ -38,7 +39,7 @@ const sections: LegalSection[] = [
         'If you cannot sign in (for example, you lost access to your email or device), email our privacy team and we will verify your identity and process the deletion.',
         '',
         `• Email: ${LEGAL_EMAIL_PRIVACY}`,
-        '• Subject line: "Delete my Vitality Score account"',
+        `• Subject line: "Delete my ${TRADEMARK_NAME} account"`,
         '• Include: the email address registered to the account, and any additional details that help us verify ownership (for example, the approximate date you created the account).',
         '',
         'We respond to verified deletion requests within 30 days. We will not ask for your password.',
@@ -52,7 +53,7 @@ const sections: LegalSection[] = [
         'When you delete your account, the following are permanently removed from our systems:',
         '',
         '• Your profile information (name, preferred name, generated username, birth year, avatar).',
-        '• All hormone and vitality logs you have recorded.',
+        `• All hormone and ${VITALITY_WORD_LC} logs you have recorded.`,
         '• Your favorite providers / saved stores.',
         '• Reviews and ratings you posted.',
         '• Push notification registrations for your devices.',
@@ -110,7 +111,7 @@ export default function DeleteAccountScreen() {
     <LegalPage
       title="Delete Your Account"
       lastUpdated={LAST_UPDATED}
-      intro="How to permanently delete your Vitality Score account and the data associated with it."
+      intro={`How to permanently delete your ${TRADEMARK_NAME} account and the data associated with it.`}
       sections={sections}
     />
   );

@@ -1,5 +1,6 @@
-import type { VitalityTrackingPreferences } from '@/lib/api/customers';
+import type { VitalityTrackingToggleKey } from '@/lib/api/customers';
 import type { EnergyScoreKey } from '@/lib/vitality';
+import { TRADEMARK_NAME, VITALITY_WORD, VITALITY_WORD_LC } from '@/lib/branding';
 
 export type EditableMetricCopy = {
   label: string;
@@ -69,13 +70,13 @@ export const vitalityMetricCopy: Record<EnergyScoreKey, EditableMetricCopy> = {
     ]),
     supplementalSections: [
       {
-        title: 'Erection Strength and Male Vitality',
+        title: `Erection Strength and Male ${VITALITY_WORD}`,
         paragraphs: [
           'A firm erection is one of the body’s most visible signs of healthy circulation. An erection is, first and foremost, a vascular event: arousal triggers a release of nitric oxide that relaxes the smooth muscle of the penile arteries, blood flows in, and the resulting pressure produces rigidity. Strong, reliable erections are a direct sign that the arteries, the endothelium (the lining of the blood vessels), and the nerves serving them are all in good working order.',
           '**Why erection strength is a window onto whole-body health.** The arteries of the penis are small — narrower than the coronary arteries of the heart — so when circulation begins to falter anywhere in the body, it often shows up here first. This is useful news, not bad news: a change in erection strength is an early, actionable warning sign that can prompt a man to address his cardiovascular and metabolic health years before more serious problems develop. Many men who act on it — improving fitness, weight, blood pressure, and blood sugar — find their erections strengthen as their overall vascular health improves.',
           '**The hormonal contribution — and why it’s encouraging.** Testosterone supports the entire erectile system: it sustains penile tissue health, helps drive the nitric-oxide pathway, and powers the desire and arousal that set an erection in motion. When firmness has declined because testosterone is genuinely low, restoring it can meaningfully improve erectile function. A meta-analysis of randomized trials found that testosterone therapy improves erectile and overall sexual function in men with low serum testosterone. And in men who do not respond to standard erection medications (PDE5 inhibitors such as sildenafil), normalizing a low testosterone level can restore the medication’s effectiveness — the two work together.',
-          '**The bottom line is hopeful.** Erection strength is one of the most treatable dimensions of male vitality. Between lifestyle improvement, proven medications, and correction of a genuine testosterone deficiency, the great majority of men can meaningfully improve — and often fully restore — their erectile function. The most reliable path is to work with a qualified healthcare team that can identify what is driving the change and tailor treatment accordingly.',
-          'When scoring this Vitality Score component, treat a decline in firmness not as a verdict but as a prompt — erection strength is among the most responsive dimensions of male vitality, and the right action and the right care can rebuild it.',
+          `**The bottom line is hopeful.** Erection strength is one of the most treatable dimensions of male ${VITALITY_WORD_LC}. Between lifestyle improvement, proven medications, and correction of a genuine testosterone deficiency, the great majority of men can meaningfully improve — and often fully restore — their erectile function. The most reliable path is to work with a qualified healthcare team that can identify what is driving the change and tailor treatment accordingly.`,
+          `When scoring this ${TRADEMARK_NAME} component, treat a decline in firmness not as a verdict but as a prompt — erection strength is among the most responsive dimensions of male ${VITALITY_WORD_LC}, and the right action and the right care can rebuild it.`,
         ],
       },
       {
@@ -108,14 +109,14 @@ export const vitalityMetricCopy: Record<EnergyScoreKey, EditableMetricCopy> = {
     ]),
     supplementalSections: [
       {
-        title: 'Morning Erections and Male Vitality',
+        title: `Morning Erections and Male ${VITALITY_WORD}`,
         paragraphs: [
           'Morning erections — clinically known as **nocturnal penile tumescence (NPT)** — occur involuntarily during REM sleep, typically multiple times per night with one final episode at waking. Unlike sex-related erections, they require no psychological or sexual stimulus.',
           '**Why they matter clinically.** Morning erections are the most direct non-invasive biomarker of two systems at once:',
           'Because morning erections occur during sleep — with no psychological input, no partner, no medication — they reveal baseline biological function uncontaminated by other variables.',
           '**Dissociation from sex-related erections.** In men with low serum testosterone levels, NPT can be markedly reduced even when sex-related erections (response to visual erotic stimuli) remain intact. This is because nocturnal erections are androgen-dependent, while erotic-stimulus-driven erections are partly androgen-independent.',
-          '**The encouraging part.** Precisely because morning erections are so tightly bound to testosterone, they are also one of the functions that responds most dependably when a genuine deficiency is corrected — in men with confirmed low testosterone, replacement therapy restores nocturnal erections alongside other signs of returning vitality. A decline is not a dead end but one of the clearest, most treatable indicators of where a man’s hormonal health stands. The most reliable path is to have it evaluated by a qualified healthcare team that can confirm whether low testosterone is the driver and tailor treatment accordingly.',
-          'When scoring this Vitality Score component, rate your morning erections honestly and on their own terms — their frequency and firmness are one of the most clinically meaningful indicators of male vitality, precisely because they are independent of relationship, mood, or psychological factors.',
+          `**The encouraging part.** Precisely because morning erections are so tightly bound to testosterone, they are also one of the functions that responds most dependably when a genuine deficiency is corrected — in men with confirmed low testosterone, replacement therapy restores nocturnal erections alongside other signs of returning ${VITALITY_WORD_LC}. A decline is not a dead end but one of the clearest, most treatable indicators of where a man’s hormonal health stands. The most reliable path is to have it evaluated by a qualified healthcare team that can confirm whether low testosterone is the driver and tailor treatment accordingly.`,
+          `When scoring this ${TRADEMARK_NAME} component, rate your morning erections honestly and on their own terms — their frequency and firmness are one of the most clinically meaningful indicators of male ${VITALITY_WORD_LC}, precisely because they are independent of relationship, mood, or psychological factors.`,
         ],
         bullets: [
           '**Hormonal (testosterone-dependent).** Men with testosterone deficiency show significantly reduced NPT frequency, rigidity, and duration, and testosterone replacement therapy (TRT) restores morning erections in deficient men.',
@@ -152,14 +153,14 @@ export const vitalityMetricCopy: Record<EnergyScoreKey, EditableMetricCopy> = {
     ]),
     supplementalSections: [
       {
-        title: 'Libido and Male Vitality',
+        title: `Libido and Male ${VITALITY_WORD}`,
         paragraphs: [
-          'Libido is the engine of sexual desire — the strength of your interest in sex once the possibility is present, whatever sets it off. Of all the changes that accompany low testosterone, a fading sex drive is among the most direct and recognizable, because testosterone is the principal hormone driving male sexual desire. A robust, readily kindled libido is a strong indicator that the hormonal systems behind male vitality are intact.',
+          `Libido is the engine of sexual desire — the strength of your interest in sex once the possibility is present, whatever sets it off. Of all the changes that accompany low testosterone, a fading sex drive is among the most direct and recognizable, because testosterone is the principal hormone driving male sexual desire. A robust, readily kindled libido is a strong indicator that the hormonal systems behind male ${VITALITY_WORD_LC} are intact.`,
           '**The testosterone connection.** At the population level, libido and testosterone move together — lower testosterone is associated with lower desire. For any individual man, a single low-libido report is not by itself proof of low testosterone, since desire has many inputs — but a clear, sustained decline in sex drive is a sound reason to have testosterone evaluated.',
           '**How this differs from spontaneous sexual thoughts.** Libido is responsive — the intensity of desire once something or someone has prompted it. Spontaneous sexual thoughts (scored separately) are originating — whether desire arises in the mind unbidden. The two often move together, but not always, which is why each is rated on its own.',
           '**The encouraging part.** Sexual desire is one of the most testosterone-responsive dimensions of male health. When libido has declined because testosterone is genuinely low, restoring it reliably rekindles desire: meta-analyses of randomized trials show testosterone therapy improving sexual desire in men with low serum testosterone, and large gel-based and trial-based studies report the same. The honest caveat is an encouraging one too — when desire is low despite normal testosterone, the cause usually lies elsewhere (stress, mood, relationship strain, medications, poor sleep), and those causes are addressable in their own right. Either way, a fading sex drive is a problem with answers.',
           'The most reliable path is to work with a qualified healthcare team that can confirm whether low testosterone is the driver and match the treatment to the cause — rather than guessing.',
-          'When scoring this Vitality Score component, rate how strong your desire is when the opportunity is there, regardless of what triggered it — and treat a genuine decline not as something to accept, but as an improvable indicator of your underlying vitality.',
+          `When scoring this ${TRADEMARK_NAME} component, rate how strong your desire is when the opportunity is there, regardless of what triggered it — and treat a genuine decline not as something to accept, but as an improvable indicator of your underlying ${VITALITY_WORD_LC}.`,
         ],
       },
       {
@@ -193,13 +194,13 @@ export const vitalityMetricCopy: Record<EnergyScoreKey, EditableMetricCopy> = {
     ]),
     supplementalSections: [
       {
-        title: 'Spontaneous Sexual Thoughts and Male Vitality',
+        title: `Spontaneous Sexual Thoughts and Male ${VITALITY_WORD}`,
         paragraphs: [
-          'Spontaneous sexual thoughts — sexual interest that arises unprompted, with no partner, no cue, and no external trigger — are one of the most revealing indicators of male vitality, because they reflect the baseline hormonal “tone” of the sexual brain. When the mind generates sexual interest on its own, it is a sign that the central nervous system is well supplied with testosterone.',
+          `Spontaneous sexual thoughts — sexual interest that arises unprompted, with no partner, no cue, and no external trigger — are one of the most revealing indicators of male ${VITALITY_WORD_LC}, because they reflect the baseline hormonal “tone” of the sexual brain. When the mind generates sexual interest on its own, it is a sign that the central nervous system is well supplied with testosterone.`,
           '**Why this is such a clean reading.** Most measures of sexual function can be colored by circumstance — a partner, a mood, a stressful week. Spontaneous thoughts are different: because they require no outside stimulus, they offer an unusually clear window onto the underlying biology, much as morning erections do. This makes them one of the most specific indicators of testosterone status. In the European Male Aging Study of over 3,300 men, a reduced frequency of sexual thoughts was identified as one of the three core sexual symptoms of low testosterone, alongside poor morning erections and erectile difficulty.',
           '**How this differs from libido — and why both matter.** Libido measures the strength of desire once it has been prompted; spontaneous sexual thoughts measure whether desire originates in the mind on its own. A man can have intact responsive libido — engaging readily when the opportunity arises — yet rarely have a sexual thought unbidden. That pattern, good responsiveness paired with few spontaneous thoughts, is a classic early reading of a low-testosterone state, which is why the two are scored separately.',
           '**The encouraging part.** When spontaneous sexual thoughts have faded because testosterone is genuinely low, they are among the most reliably restored functions once that deficiency is corrected. In the NIH-funded Testosterone Trials, treatment improved sexual desire and activity in older men with low testosterone, and broader evidence shows testosterone replacement restoring sexual interest in deficient men. For a man whose mind no longer “goes there” on its own, this is genuinely good news: with the right evaluation and treatment from a qualified healthcare team, that spark can return.',
-          'When scoring this Vitality Score component, count only thoughts that arise on their own — unprompted, unaided, unstimulated — and treat a decline not as a personal failing but as a meaningful, improvable indicator of your underlying vitality.',
+          `When scoring this ${TRADEMARK_NAME} component, count only thoughts that arise on their own — unprompted, unaided, unstimulated — and treat a decline not as a personal failing but as a meaningful, improvable indicator of your underlying ${VITALITY_WORD_LC}.`,
         ],
       },
       {
@@ -232,7 +233,7 @@ export const vitalityMetricCopy: Record<EnergyScoreKey, EditableMetricCopy> = {
     ]),
     supplementalSections: [
       {
-        title: 'Mental Energy and Male Vitality',
+        title: `Mental Energy and Male ${VITALITY_WORD}`,
         paragraphs: [
           'Reduced vigor, drive, and motivation — the “nothing matters anymore” feeling — are recognized symptoms of testosterone deficiency. The European Male Aging Study of over 3,300 men identified low energy and vigor as a primary symptom cluster of testosterone deficiency, and the Endocrine Society Clinical Practice Guidelines list decreased energy, motivation, and self-confidence among the major presenting symptoms of androgen deficiency.',
           '**Treatment helps when testosterone is genuinely low.** In TRAVERSE — the largest testosterone trial ever conducted, with over 5,000 men with confirmed low testosterone — treatment produced significant improvements in both **energy and mood** compared to placebo. At six months, 41% of treated men reported improved energy versus 27.5% on placebo. The benefit is modest but real, and it is clearest in men whose symptoms are driven by a genuine, blood-test-confirmed deficiency — not in men who are simply older and tired with normal testosterone. In short: if low testosterone is the cause, restoring it meaningfully improves energy and mood.',
@@ -269,10 +270,10 @@ export const vitalityMetricCopy: Record<EnergyScoreKey, EditableMetricCopy> = {
     ]),
     supplementalSections: [
       {
-        title: 'Mood and Male Vitality',
+        title: `Mood and Male ${VITALITY_WORD}`,
         paragraphs: [
           'Depression, anxiety, irritability, and emotional flatness are well-documented symptoms of low serum testosterone levels. Depression prevalence in men with low or borderline testosterone runs several-fold higher than in men with normal testosterone levels. The “grumpy man” phenotype — persistent irritability and dysphoria — frequently reflects hormonal status.',
-          '**Treatment evidence is the strongest among mental vitality domains.** A 2019 JAMA Psychiatry meta-analysis of 27 randomized controlled trials found testosterone treatment produces statistically significant reductions in depressive symptoms in men with testosterone deficiency. Landmark RCTs by Pope (refractory depression) and Shores (subthreshold depression in older men with low testosterone) demonstrated similar antidepressant effects. Testosterone is not a substitute for antidepressants in major depressive disorder, but addressing the hormonal deficit can produce meaningful improvement when low testosterone is contributing.',
+          `**Treatment evidence is the strongest among mental ${VITALITY_WORD_LC} domains.** A 2019 JAMA Psychiatry meta-analysis of 27 randomized controlled trials found testosterone treatment produces statistically significant reductions in depressive symptoms in men with testosterone deficiency. Landmark RCTs by Pope (refractory depression) and Shores (subthreshold depression in older men with low testosterone) demonstrated similar antidepressant effects. Testosterone is not a substitute for antidepressants in major depressive disorder, but addressing the hormonal deficit can produce meaningful improvement when low testosterone is contributing.`,
           '**The diagnostic value of the combined pattern.** Mood symptoms in isolation may reflect primary depression, stress, or life circumstances. But when mood symptoms combine with reduced mental energy and cognitive haziness — and particularly with sexual function decline (low libido, poor morning erections) and physical changes (visceral fat gain, muscle loss) — the constellation is more characteristic of hormonal etiology than purely psychological depression. The combination, not any single symptom, is the diagnostic signal.',
         ],
       },
@@ -307,7 +308,7 @@ export const vitalityMetricCopy: Record<EnergyScoreKey, EditableMetricCopy> = {
     ]),
     supplementalSections: [
       {
-        title: 'Strength, Stamina, and Male Vitality',
+        title: `Strength, Stamina, and Male ${VITALITY_WORD}`,
         paragraphs: [
           'Testosterone is the body’s primary muscle-building hormone. Declining strength, shrinking muscle, and fading stamina are among the most direct physical signatures of low serum testosterone levels (aka low T) — and among the most responsive to testosterone replacement therapy (TRT) when T levels are genuinely low.',
           '**Treatment works well when testosterone is genuinely low.** The strength and muscle-building benefits of TRT are among the best-established in all of men’s health. Testosterone raises muscle mass and strength in a dose-dependent way — the more T levels are restored toward a healthy range, the greater the gain. A meta-analysis of randomized controlled trials found that TRT increased lean body mass and produced 10–13% gains in overall and lower-body strength in middle-aged and older men. In a three-year randomized trial, older men on testosterone showed sustained improvements in muscle strength, leg power, and physical performance versus placebo. And in the NIH-funded Testosterone Trials, treatment consistently improved self-reported physical function and walking ability in men with low T.',
@@ -344,7 +345,7 @@ export const vitalityMetricCopy: Record<EnergyScoreKey, EditableMetricCopy> = {
     ]),
     supplementalSections: [
       {
-        title: 'Cognition and Male Vitality',
+        title: `Cognition and Male ${VITALITY_WORD}`,
         paragraphs: [
           'Brain fog, memory lapses, and difficulty concentrating are common cognitive complaints in men with low serum testosterone levels. The effects of androgens on cognition are domain-specific — most consistently affecting verbal memory, spatial memory, and executive function.',
           '**Treatment evidence is mixed.** When cognitive symptoms are driven by a blood-confirmed testosterone deficiency, restoring serum testosterone may sharpen thinking — but the evidence here is less consistent than for energy or mood. Several studies are encouraging: a 2025 systematic review and meta-analysis found improved executive function and memory in men with testosterone deficiency, a randomized trial that added testosterone to a structured lifestyle program produced a large gain in global cognition, and earlier work by Cherrier and colleagues showed improvement in verbal and spatial memory. But the largest and most rigorous trial to date, TRAVERSE, found no cognitive benefit from treatment, and major guideline reviews have reached the same cautious conclusion. The fair reading: a cognitive benefit is most plausible when a genuine, confirmed deficiency is the driver — but it is not assured, and it should not be the main reason to pursue treatment.',
@@ -382,8 +383,8 @@ export const vitalityMetricCopy: Record<EnergyScoreKey, EditableMetricCopy> = {
       {
         title: 'Understanding the Difference: Visceral vs. Subcutaneous Fat',
         paragraphs: [
-          'Not all body fat is the same. Two distinct types affect your vitality differently:',
-          '**Visceral fat** — deep abdominal fat stored behind the muscle wall, around the internal organs. It firmly projects the belly outward (the classic “beer belly” or “potbelly”) and is the clinically meaningful indicator of male vitality.',
+          `Not all body fat is the same. Two distinct types affect your ${VITALITY_WORD_LC} differently:`,
+          `**Visceral fat** — deep abdominal fat stored behind the muscle wall, around the internal organs. It firmly projects the belly outward (the classic “beer belly” or “potbelly”) and is the clinically meaningful indicator of male ${VITALITY_WORD_LC}.`,
           '**Subcutaneous fat** — soft, pinchable fat under the skin, distributed across love handles, hips, and thighs. Less metabolically active and less directly linked to testosterone, though excess amounts still contribute to overall metabolic burden.',
           'When rating, focus most on the belly. A waist circumference greater than 40 inches (102 cm) is a clinical warning sign of significant visceral fat.',
         ],
@@ -423,7 +424,7 @@ export const vitalityMetricCopy: Record<EnergyScoreKey, EditableMetricCopy> = {
     ]),
     supplementalSections: [
       {
-        title: 'Restorative Sleep and Male Vitality',
+        title: `Restorative Sleep and Male ${VITALITY_WORD}`,
         paragraphs: [
           'Sleep and testosterone are deeply linked — and the relationship runs in both directions.',
           '**Sleep builds testosterone.** Testosterone is produced during sleep — levels rise after sleep onset and peak during the first REM cycle. Just one week of 5-hour sleep drops daytime testosterone by 10–15% in healthy young men, equivalent to aging 10–15 years (Leproult & Van Cauter, JAMA 2011).',
@@ -490,7 +491,7 @@ export const optionalTrackingSliderCopy = {
 } as const;
 
 export const vitalityTrackingPreferenceOptions: {
-  key: keyof VitalityTrackingPreferences;
+  key: VitalityTrackingToggleKey;
   label: string;
 }[] = [
   { key: 'includeTestosterone', label: 'Testosterone' },

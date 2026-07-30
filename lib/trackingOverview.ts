@@ -5,13 +5,16 @@ import type { HormoneFormFactor, HormoneLog } from '@/lib/api/hormoneLogs';
 import {
   buildEnergyScoresFromLog,
   getVitalityTrendCategoryScore,
+  summarizeVitalityCategoryScores,
   summarizeEnergyScores,
   type EnergyScoreKey,
   type VitalityTrendCategoryKey,
   vitalityTrendCategoryConfig,
 } from '@/lib/vitality';
+import { TRADEMARK_NAME, VITALITY_WORD, VITALITY_WORD_LC } from '@/lib/branding';
 
-export type TrackingRangeKey = 'week' | 'month' | '3m' | 'year';
+export type TrackingRangeKey = 'week' | 'month' | '3m' | '6m' | 'year';
+export type SharedTrackingRangeKey = Extract<TrackingRangeKey, '3m' | '6m' | 'year'>;
 export type TrendViewKey = 'breakdown' | 'levels' | 'vitality';
 export type TrendMetricKey =
   | 'estradiolLevel'
@@ -23,6 +26,7 @@ export type TrendMetricKey =
 
 export type OptionalTrackingMetricKey =
   | 'testosteroneLevel'
+  | 'estradiolLevel'
   | 'exerciseDurationMinutes'
   | 'sleepHours'
   | 'stressLevel'
@@ -44,6 +48,65 @@ export type TrendSeries = {
   color: string;
   unitLabel: string;
   points: TrendSeriesPoint[];
+};
+
+export type CompletedVitalityAssessment = {
+  log: HormoneLog;
+  score: number;
+  takenAt: Dayjs;
+};
+
+export type VitalityScoreTrendPoint = TrendSeriesPoint & {
+  assessmentCount: number;
+};
+
+export type VitalityScoreTrendSeries = {
+  key: 'vitalityScore';
+  label: string;
+  color: string;
+  unitLabel: string;
+  points: VitalityScoreTrendPoint[];
+};
+
+export type VitalityScoreTrendData = {
+  assessmentCount: number;
+  delta90Days: number | null;
+  rangeLabel: string;
+  series: VitalityScoreTrendSeries;
+  spanLabel: string;
+};
+
+export type VitalityTrendInsightTone = 'caution' | 'neutral' | 'positive';
+
+export type VitalityTrendInsight = {
+  detail: string;
+  label: string;
+  tone: VitalityTrendInsightTone;
+};
+
+export type VitalitySignalStrengthInsight = VitalityTrendInsight & {
+  assessmentCount90Days: number;
+  comparisonGapDays: number | null;
+  coverageBucketCount: number;
+  latestAgeDays: number | null;
+  score: number;
+};
+
+export type VitalityAssessmentTimelineEntry = {
+  bandLabel: string;
+  dateLabel: string;
+  deltaFromPrevious: number | null;
+  id: string;
+  relativeDateLabel: string;
+  score: number;
+};
+
+export type VitalityAssessmentTimelineData = {
+  crossDomainConsistency: VitalityTrendInsight;
+  entries: VitalityAssessmentTimelineEntry[];
+  priorityArea: VitalityTrendInsight;
+  signalStrength: VitalitySignalStrengthInsight;
+  trajectory: VitalityTrendInsight;
 };
 
 export type QuickDosePrefill = {
@@ -73,6 +136,8 @@ export type HormoneLevelRow = {
   hormoneKey: 'testosterone' | 'estradiol';
   id: string;
   latestValue: number;
+  referenceRangeHigh: number | null;
+  referenceRangeLow: number | null;
   rangeStatus: 'within' | 'below' | 'above' | 'unknown';
   subLabel: string;
   testType: string;
@@ -104,6 +169,11 @@ export type VitalityHeroData = {
   delta: number | null;
 };
 
+export type SharedRangeBounds = {
+  end: Dayjs;
+  start: Dayjs;
+};
+
 type OverviewMetricConfig = {
   color: string;
   label: string;
@@ -113,7 +183,7 @@ type TrendMetricConfig = OverviewMetricConfig & { unitLabel: string };
 
 const trendMetricConfig: Record<TrendMetricKey, TrendMetricConfig> = {
   vitalityScore: {
-    label: 'Vitality Score',
+    label: TRADEMARK_NAME,
     color: '#447744',
     unitLabel: '/100',
   },
@@ -259,6 +329,520 @@ const getTrendMetricValue = (
 const sanitizeTrendValue = (value: number | null) => {
   if (value === null) return null;
   return Number(Math.max(0, value).toFixed(1));
+};
+
+export const isWithinWindow = (date: Dayjs, start: Dayjs, end: Dayjs) =>
+  date.isAfter(start.subtract(1, 'minute')) &&
+  date.isBefore(end.add(1, 'minute'));
+
+const formatPointDelta = (value: number | null) => {
+  if (value === null) return 'Not enough history';
+  const rounded = Math.round(value);
+  if (rounded === 0) return '0 pts vs last 90 days';
+  return `${rounded > 0 ? '+' : ''}${rounded} pts vs last 90 days`;
+};
+
+const formatOneDecimal = (value: number) =>
+  Number.isInteger(value) ? String(value) : value.toFixed(1);
+
+const getClosestVitalityComparisonAssessment = (
+  completedAssessments: CompletedVitalityAssessment[],
+) => {
+  const latestAssessment = completedAssessments[0];
+
+  if (!latestAssessment) {
+    return {
+      comparisonAssessment: null,
+      gapDays: null,
+    };
+  }
+
+  const targetDate = latestAssessment.takenAt.subtract(90, 'day');
+  const comparisonAssessment = completedAssessments.slice(1).reduce<CompletedVitalityAssessment | null>(
+    (closest, candidate) => {
+      if (!closest) {
+        return candidate;
+      }
+
+      const candidateDiff = Math.abs(candidate.takenAt.diff(targetDate));
+      const closestDiff = Math.abs(closest.takenAt.diff(targetDate));
+
+      if (candidateDiff < closestDiff) {
+        return candidate;
+      }
+
+      if (candidateDiff === closestDiff && candidate.takenAt.isAfter(closest.takenAt)) {
+        return candidate;
+      }
+
+      return closest;
+    },
+    null,
+  );
+
+  return {
+    comparisonAssessment,
+    gapDays: comparisonAssessment
+      ? Math.abs(comparisonAssessment.takenAt.startOf('day').diff(targetDate.startOf('day'), 'day'))
+      : null,
+  };
+};
+
+const getSignalStrengthDensityScore = (assessmentCount: number) => {
+  if (assessmentCount >= 5) return 35;
+  if (assessmentCount === 4) return 28;
+  if (assessmentCount === 3) return 20;
+  if (assessmentCount === 2) return 10;
+  return 0;
+};
+
+const getSignalStrengthCoverageScore = (coverageBucketCount: number) => {
+  if (coverageBucketCount >= 3) return 25;
+  if (coverageBucketCount === 2) return 12;
+  return 0;
+};
+
+const getSignalStrengthRecencyScore = (latestAgeDays: number | null) => {
+  if (latestAgeDays === null) return 0;
+  if (latestAgeDays <= 14) return 20;
+  if (latestAgeDays <= 30) return 12;
+  if (latestAgeDays <= 45) return 6;
+  return 0;
+};
+
+const getSignalStrengthBaselineScore = (comparisonGapDays: number | null) => {
+  if (comparisonGapDays === null) return 0;
+  if (comparisonGapDays <= 10) return 20;
+  if (comparisonGapDays <= 20) return 14;
+  if (comparisonGapDays <= 30) return 8;
+  return 0;
+};
+
+const getSignalStrengthLabel = (
+  score: number,
+): Pick<VitalitySignalStrengthInsight, 'label' | 'tone'> => {
+  if (score >= 80) {
+    return {
+      label: 'Strong signal',
+      tone: 'positive',
+    };
+  }
+
+  if (score >= 55) {
+    return {
+      label: 'Moderate signal',
+      tone: 'neutral',
+    };
+  }
+
+  return {
+    label: 'Limited signal',
+    tone: 'caution',
+  };
+};
+
+const getSharedRangeLabel = (range: SharedTrackingRangeKey) =>
+  range === '3m'
+    ? 'last 3 months'
+    : range === '6m'
+      ? 'last 6 months'
+      : 'last 12 months';
+
+const getSharedRangeMonthCount = (range: SharedTrackingRangeKey) =>
+  range === '3m' ? 3 : range === '6m' ? 6 : 12;
+
+export const buildVitalityScoreBuckets = (
+  range: SharedTrackingRangeKey,
+  baseDate = dayjs(),
+): TrendBucket[] => {
+  const currentDayEnd = baseDate.endOf('day');
+
+  if (range === '3m') {
+    return Array.from({ length: 12 }, (_, index) => {
+      const bucketStart = currentDayEnd
+        .subtract((11 - index) * 7, 'day')
+        .startOf('day');
+      const bucketEnd =
+        index === 11 ? currentDayEnd : bucketStart.add(6, 'day').endOf('day');
+      return {
+        dateKey: bucketStart.format('YYYY-MM-DD'),
+        label:
+          index % 4 === 0 || index === 11 ? bucketStart.format('MMM D') : '',
+        sortKey: bucketStart.valueOf(),
+        start: bucketStart,
+        end: bucketEnd,
+      };
+    });
+  }
+
+  return Array.from({ length: getSharedRangeMonthCount(range) }, (_, index) => {
+    const month = baseDate
+      .startOf('month')
+      .subtract(getSharedRangeMonthCount(range) - 1 - index, 'month');
+    const isCurrentMonth = month.isSame(baseDate, 'month');
+    return {
+      dateKey: month.format('YYYY-MM'),
+      label: month.format('MMM'),
+      sortKey: month.valueOf(),
+      start: month.startOf('month'),
+      end: isCurrentMonth ? currentDayEnd : month.endOf('month'),
+    };
+  });
+};
+
+export const getSharedRangeBounds = (
+  range: SharedTrackingRangeKey,
+  baseDate = dayjs(),
+) => {
+  const currentDayEnd = baseDate.endOf('day');
+  const buckets = buildVitalityScoreBuckets(range, baseDate);
+  const windowStart = buckets[0]?.start ?? currentDayEnd.startOf('day');
+
+  return {
+    start: windowStart,
+    end: currentDayEnd,
+  } satisfies SharedRangeBounds;
+};
+
+export const getSharedRangeSpanLabel = (
+  range: SharedTrackingRangeKey,
+  baseDate = dayjs(),
+) => {
+  const { start, end } = getSharedRangeBounds(range, baseDate);
+
+  return `${start.format('MMM YYYY')} – ${end.format('MMM YYYY')}`;
+};
+
+export const buildCompletedVitalityAssessments = (
+  logs: HormoneLog[],
+  baseDate = dayjs(),
+): CompletedVitalityAssessment[] =>
+  sortLogsNewestFirst(logs)
+    .map((log) => {
+      const score = getCompletedVitalityScore(log);
+      if (score === null) {
+        return null;
+      }
+
+      const takenAt = dayjs(log.dateTaken);
+      if (!takenAt.isValid() || takenAt.isAfter(baseDate.endOf('day').add(1, 'minute'))) {
+        return null;
+      }
+
+      return {
+        log,
+        score,
+        takenAt,
+      } satisfies CompletedVitalityAssessment;
+    })
+    .filter(
+      (assessment): assessment is CompletedVitalityAssessment =>
+        assessment !== null,
+    );
+
+export const getVitalityScoreDeltaLast90Days = (
+  logs: HormoneLog[],
+  baseDate = dayjs(),
+) => {
+  const completedAssessments = buildCompletedVitalityAssessments(logs, baseDate);
+  const latestAssessment = completedAssessments[0];
+
+  if (!latestAssessment) {
+    return null;
+  }
+
+  const { comparisonAssessment } =
+    getClosestVitalityComparisonAssessment(completedAssessments);
+
+  if (!comparisonAssessment) {
+    return null;
+  }
+
+  return latestAssessment.score - comparisonAssessment.score;
+};
+
+export const buildVitalitySignalStrengthInsight = (
+  logs: HormoneLog[],
+  baseDate = dayjs(),
+): VitalitySignalStrengthInsight => {
+  const completedAssessments = buildCompletedVitalityAssessments(logs, baseDate);
+  const latestAssessment = completedAssessments[0];
+
+  if (!latestAssessment) {
+    return {
+      label: 'Limited signal',
+      tone: 'caution',
+      detail: 'No completed assessments yet.',
+      score: 0,
+      assessmentCount90Days: 0,
+      comparisonGapDays: null,
+      coverageBucketCount: 0,
+      latestAgeDays: null,
+    };
+  }
+
+  const ninetyDaysAgo = latestAssessment.takenAt.subtract(90, 'day').startOf('day');
+  const assessmentsInWindow = completedAssessments.filter((assessment) =>
+    isWithinWindow(assessment.takenAt, ninetyDaysAgo, latestAssessment.takenAt.endOf('day')),
+  );
+  const coverageBucketCount = new Set(
+    assessmentsInWindow.map((assessment) => {
+      const diffDays = latestAssessment.takenAt.startOf('day').diff(
+        assessment.takenAt.startOf('day'),
+        'day',
+      );
+
+      if (diffDays <= 30) return 'recent';
+      if (diffDays <= 60) return 'middle';
+      return 'early';
+    }),
+  ).size;
+  const latestAgeDays = baseDate.startOf('day').diff(
+    latestAssessment.takenAt.startOf('day'),
+    'day',
+  );
+  const { gapDays } = getClosestVitalityComparisonAssessment(completedAssessments);
+  const score =
+    getSignalStrengthDensityScore(assessmentsInWindow.length) +
+    getSignalStrengthCoverageScore(coverageBucketCount) +
+    getSignalStrengthRecencyScore(latestAgeDays) +
+    getSignalStrengthBaselineScore(gapDays);
+  const { label, tone } = getSignalStrengthLabel(score);
+
+  return {
+    label,
+    tone,
+    detail: `${assessmentsInWindow.length} completed assessment${
+      assessmentsInWindow.length === 1 ? '' : 's'
+    } across ${coverageBucketCount} of 3 months.`,
+    score,
+    assessmentCount90Days: assessmentsInWindow.length,
+    comparisonGapDays: gapDays,
+    coverageBucketCount,
+    latestAgeDays,
+  };
+};
+
+export const buildVitalityTrajectoryInsight = (
+  logs: HormoneLog[],
+  baseDate = dayjs(),
+): VitalityTrendInsight => {
+  const delta = getVitalityScoreDeltaLast90Days(logs, baseDate);
+
+  if (delta === null) {
+    return {
+      label: 'Building baseline',
+      tone: 'neutral',
+      detail: 'Need 2 completed assessments to compare 90 days.',
+    };
+  }
+
+  if (delta >= 5) {
+    return {
+      label: 'Improving',
+      tone: 'positive',
+      detail: formatPointDelta(delta),
+    };
+  }
+
+  if (delta <= -5) {
+    return {
+      label: 'Softening',
+      tone: 'caution',
+      detail: formatPointDelta(delta),
+    };
+  }
+
+  return {
+    label: 'Steady',
+    tone: 'neutral',
+    detail: formatPointDelta(delta),
+  };
+};
+
+export const buildVitalityPriorityAreaInsight = (
+  logs: HormoneLog[],
+  baseDate = dayjs(),
+): VitalityTrendInsight => {
+  const latestAssessment = buildCompletedVitalityAssessments(logs, baseDate)[0];
+
+  if (!latestAssessment) {
+    return {
+      label: 'No priority area yet',
+      tone: 'neutral',
+      detail: 'Complete a vitality assessment to compare your domains.',
+    };
+  }
+
+  const categorySummaries = summarizeVitalityCategoryScores(
+    buildEnergyScoresFromLog(latestAssessment.log),
+  )
+    .filter((summary) => typeof summary.average === 'number')
+    .sort((a, b) => (a.average ?? Number.POSITIVE_INFINITY) - (b.average ?? Number.POSITIVE_INFINITY));
+
+  const lowestCategory = categorySummaries[0];
+
+  if (!lowestCategory || lowestCategory.average === null) {
+    return {
+      label: 'No priority area yet',
+      tone: 'neutral',
+      detail: 'Complete a vitality assessment to compare your domains.',
+    };
+  }
+
+  const belowOptimalCount = vitalityTrendCategoryConfig[lowestCategory.key].metricOrder.filter(
+    (metricKey) => (latestAssessment.log[metricKey] ?? 0) < 6,
+  ).length;
+
+  return {
+    label: lowestCategory.label,
+    tone: belowOptimalCount > 0 || lowestCategory.average < 6 ? 'caution' : 'neutral',
+    detail:
+      belowOptimalCount > 0
+        ? `${belowOptimalCount} component${
+            belowOptimalCount === 1 ? '' : 's'
+          } below 6/10.`
+        : `Lowest domain right now at ${formatOneDecimal(lowestCategory.average)}/10.`,
+  };
+};
+
+export const buildVitalityCrossDomainConsistencyInsight = (
+  logs: HormoneLog[],
+  baseDate = dayjs(),
+): VitalityTrendInsight => {
+  const latestAssessment = buildCompletedVitalityAssessments(logs, baseDate)[0];
+
+  if (!latestAssessment) {
+    return {
+      label: 'Not enough data yet',
+      tone: 'neutral',
+      detail: 'Complete a vitality assessment to compare your domains.',
+    };
+  }
+
+  const averages = summarizeVitalityCategoryScores(buildEnergyScoresFromLog(latestAssessment.log))
+    .map((summary) => summary.average)
+    .filter((value): value is number => typeof value === 'number');
+
+  if (averages.length < 2) {
+    return {
+      label: 'Not enough data yet',
+      tone: 'neutral',
+      detail: 'Complete a vitality assessment to compare your domains.',
+    };
+  }
+
+  const spread = Math.max(...averages) - Math.min(...averages);
+
+  if (spread <= 1.5) {
+    return {
+      label: 'Balanced',
+      tone: 'positive',
+      detail: `${formatOneDecimal(spread)}-point spread across domains.`,
+    };
+  }
+
+  if (spread <= 3) {
+    return {
+      label: 'Some variation',
+      tone: 'neutral',
+      detail: `${formatOneDecimal(spread)}-point spread across domains.`,
+    };
+  }
+
+  return {
+    label: 'Uneven',
+    tone: 'caution',
+    detail: `${formatOneDecimal(spread)}-point spread across domains.`,
+  };
+};
+
+export const buildVitalityAssessmentTimelineEntries = (
+  logs: HormoneLog[],
+  range: SharedTrackingRangeKey | 'all',
+  baseDate = dayjs(),
+): VitalityAssessmentTimelineEntry[] => {
+  const bounds = range === 'all' ? null : getSharedRangeBounds(range, baseDate);
+
+  return buildCompletedVitalityAssessments(logs, baseDate)
+    .filter((assessment) =>
+      bounds === null
+        ? true
+        : isWithinWindow(assessment.takenAt, bounds.start, bounds.end),
+    )
+    .map((assessment, index, filteredAssessments) => {
+      const previousAssessment = filteredAssessments[index + 1] ?? null;
+
+      return {
+        bandLabel: getVitalityBandShortLabel(assessment.score),
+        dateLabel: assessment.takenAt.format('MMM D, YYYY'),
+        deltaFromPrevious:
+          previousAssessment !== null
+            ? assessment.score - previousAssessment.score
+            : null,
+        id: assessment.log.id,
+        relativeDateLabel: formatRelativeDateLabel(assessment.takenAt.toISOString()),
+        score: assessment.score,
+      } satisfies VitalityAssessmentTimelineEntry;
+    });
+};
+
+export const buildVitalityAssessmentTimelineData = (
+  logs: HormoneLog[],
+  range: SharedTrackingRangeKey,
+  baseDate = dayjs(),
+): VitalityAssessmentTimelineData => {
+  return {
+    entries: buildVitalityAssessmentTimelineEntries(logs, range, baseDate),
+    trajectory: buildVitalityTrajectoryInsight(logs, baseDate),
+    priorityArea: buildVitalityPriorityAreaInsight(logs, baseDate),
+    signalStrength: buildVitalitySignalStrengthInsight(logs, baseDate),
+    crossDomainConsistency: buildVitalityCrossDomainConsistencyInsight(logs, baseDate),
+  };
+};
+
+export const buildVitalityScoreTrendData = (
+  logs: HormoneLog[],
+  range: SharedTrackingRangeKey,
+  baseDate = dayjs(),
+): VitalityScoreTrendData => {
+  const { start: windowStart, end: currentDayEnd } = getSharedRangeBounds(
+    range,
+    baseDate,
+  );
+  const buckets = buildVitalityScoreBuckets(range, baseDate);
+  const completedAssessments = buildCompletedVitalityAssessments(logs, baseDate);
+  const assessmentsInRange = completedAssessments.filter((assessment) =>
+    isWithinWindow(assessment.takenAt, windowStart, currentDayEnd),
+  );
+
+  return {
+    assessmentCount: assessmentsInRange.length,
+    delta90Days: getVitalityScoreDeltaLast90Days(logs, baseDate),
+    rangeLabel: getSharedRangeLabel(range),
+    spanLabel: getSharedRangeSpanLabel(range, baseDate),
+    series: {
+      key: 'vitalityScore',
+      label: trendMetricConfig.vitalityScore.label,
+      color: trendMetricConfig.vitalityScore.color,
+      unitLabel: trendMetricConfig.vitalityScore.unitLabel,
+      points: buckets.map((bucket) => {
+        const bucketAssessments = assessmentsInRange.filter((assessment) =>
+          isWithinWindow(assessment.takenAt, bucket.start, bucket.end),
+        );
+
+        return {
+          assessmentCount: bucketAssessments.length,
+          dateKey: bucket.dateKey,
+          label: bucket.label,
+          value:
+            sanitizeTrendValue(
+              average(bucketAssessments.map((assessment) => assessment.score)),
+            ) ?? undefined,
+        } satisfies VitalityScoreTrendPoint;
+      }),
+    },
+  };
 };
 
 export const buildQuickDosePrefill = (logs: HormoneLog[]): QuickDosePrefill | null => {
@@ -427,20 +1011,12 @@ export const buildTrendSeries = (
             }
             return monthBuckets;
           })()
-        : range === '3m'
-          ? Array.from({ length: 3 }, (_, index) => {
-              const month = baseDate.startOf('month').subtract(2 - index, 'month');
-              const isCurrentMonth = month.isSame(baseDate, 'month');
-              return {
-                dateKey: month.format('YYYY-MM'),
-                label: month.format('MMM'),
-                sortKey: month.valueOf(),
-                start: month.startOf('month'),
-                end: isCurrentMonth ? currentDayEnd : month.endOf('month'),
-              };
-            })
-          : Array.from({ length: 12 }, (_, index) => {
-              const month = baseDate.startOf('month').subtract(11 - index, 'month');
+        : (() => {
+            const monthCount = range === '3m' ? 3 : range === '6m' ? 6 : 12;
+            return Array.from({ length: monthCount }, (_, index) => {
+              const month = baseDate
+                .startOf('month')
+                .subtract(monthCount - 1 - index, 'month');
               const isCurrentMonth = month.isSame(baseDate, 'month');
               return {
                 dateKey: month.format('YYYY-MM'),
@@ -450,6 +1026,7 @@ export const buildTrendSeries = (
                 end: isCurrentMonth ? currentDayEnd : month.endOf('month'),
               };
             });
+          })();
 
   const metricKeys = trendViewMetricOrder[view];
   const windowStart = buckets[0]?.start ?? currentDayEnd.startOf('day');
@@ -631,6 +1208,8 @@ export const buildHormoneLevelRows = (logs: HormoneLog[]): HormoneLevelRow[] => 
         id: latest.id,
         hormoneKey,
         latestValue,
+        referenceRangeHigh: latest.referenceRangeHigh ?? null,
+        referenceRangeLow: latest.referenceRangeLow ?? null,
         unit: latest.hormoneUnit ?? definition.unit,
         delta,
         testType: latest.hormoneTestType ?? definition.testType,
@@ -655,7 +1234,7 @@ export const getDoseSummary = (log: HormoneLog) => {
 };
 
 const getVitalityBandShortLabel = (score: number): string => {
-  if (score >= 80) return 'Strong vitality';
+  if (score >= 80) return `Strong ${VITALITY_WORD_LC}`;
   if (score >= 60) return 'Mildly depleted';
   if (score >= 40) return 'Moderately depleted';
   return 'Severely depleted';
@@ -664,12 +1243,12 @@ const getVitalityBandShortLabel = (score: number): string => {
 export const getVitalitySummary = (log: HormoneLog) => {
   const summary = summarizeEnergyScores(buildEnergyScoresFromLog(log));
   if (summary.score !== null) {
-    return `Vitality ${summary.score}/100 · ${getVitalityBandShortLabel(summary.score)}`;
+    return `${VITALITY_WORD} ${summary.score}/100 · ${getVitalityBandShortLabel(summary.score)}`;
   }
   if (summary.count > 0) {
-    return `Vitality check-in · ${summary.label}`;
+    return `${VITALITY_WORD} check-in · ${summary.label}`;
   }
-  return 'Vitality quick check-in';
+  return `${VITALITY_WORD} quick check-in`;
 };
 
 export const getLabSummary = (log: HormoneLog) => {
@@ -759,7 +1338,9 @@ export const getTrendSummaryLabel = (
         ? 'this month by week'
         : range === '3m'
           ? 'the last 3 months'
-          : 'the last 12 months';
+          : range === '6m'
+            ? 'the last 6 months'
+            : 'the last 12 months';
 
   return buildTrendSeries(logs, range, view, baseDate)
     .map((series) => {

@@ -14,6 +14,7 @@ import { Link, Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
 import { resolveReturnTo } from '@/lib/returnTo';
 import { CustomerProfileRequiredError } from '@/providers/AuthProvider';
+import { TRADEMARK_NAME } from '@/lib/branding';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -106,7 +107,7 @@ export default function LoginScreen() {
         </View>
         <View style={styles.cardShell}>
           <View style={styles.headingBlock}>
-            <Text style={styles.kicker}>Vitality Score</Text>
+            <Text style={styles.kicker}>{TRADEMARK_NAME}</Text>
             <Text style={styles.title}>{title}</Text>
             <Text style={styles.subtitle}>
               {status === 'loading' ? 'Checking your session…' : 'Enter your credentials to continue.'}

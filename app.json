@@ -2,7 +2,7 @@
   "expo": {
     "name": "Vitality Score",
     "slug": "vitality-score-app",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/images/vitality-logo.png",
     "scheme": "vitalityscore",
@@ -11,9 +11,6 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.coolinc.vitalityscore",
-      "associatedDomains": [
-        "applinks:vitalityscore.org"
-      ],
       "buildNumber": "2",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
@@ -73,10 +70,6 @@
           "resizeMode": "contain",
           "backgroundColor": "#ffffff"
         }
-      ],
-      [
-        "@rnmapbox/maps",
-        {}
       ]
     ],
     "experiments": {
@@ -91,7 +84,7 @@
       }
     },
     "owner": "dev1coolmarketing",
-    "runtimeVersion": "1.0.0-r1",
+    "runtimeVersion": "1.0.1-r1",
     "updates": {
       "url": "https://u.expo.dev/ba0f061e-2d39-4725-a5b1-edc5cfc97b02"
     }

@@ -1,6 +1,9 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Activity, Calendar } from 'lucide-react-native';
 
+import { darkPalette, lightPalette, type AppPalette } from '@/lib/theme/appTheme';
+import { useAppTheme } from '@/hooks/useAppTheme';
+
 type QuickCheckInRowProps = {
   onDosePress: () => void;
   onVitalityPress: () => void;
@@ -10,6 +13,9 @@ export default function QuickCheckInRow({
   onDosePress,
   onVitalityPress,
 }: QuickCheckInRowProps) {
+  const { resolvedTheme } = useAppTheme();
+  // Render-time sync: see the module binding at the end of the file.
+  styles = themedStyles[resolvedTheme];
   return (
     <View style={styles.grid}>
       <View style={styles.card}>
@@ -18,18 +24,15 @@ export default function QuickCheckInRow({
             <Calendar color="#2E5530" size={20} />
           </View>
         </View>
-        <View style={styles.titleRow}>
-          <Text style={styles.title}>{'Dose\nCheck-In'}</Text>
-        </View>
         <View style={styles.footer}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Dose Check-In"
+            accessibilityLabel="Log Dose"
             onPress={onDosePress}
             style={[styles.button, styles.buttonDosage]}
             testID="quick-check-in-dose"
           >
-            <Text style={styles.buttonLabel}>Check in</Text>
+            <Text style={styles.buttonLabel}>Log Dose</Text>
           </Pressable>
         </View>
       </View>
@@ -40,18 +43,17 @@ export default function QuickCheckInRow({
             <Activity color="#5E9E5E" size={20} />
           </View>
         </View>
-        <View style={styles.titleRow}>
-          <Text style={styles.title}>{'Vitality Score™\nCheck-In'}</Text>
-        </View>
         <View style={styles.footer}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Vitality Score™ Check-In"
+            accessibilityLabel="Get your V-Number™"
             onPress={onVitalityPress}
             style={[styles.button, styles.buttonVitality]}
             testID="quick-check-in-vitality"
           >
-            <Text style={styles.buttonLabel}>Check in</Text>
+            <Text style={[styles.buttonLabel, styles.buttonLabelVitality]} numberOfLines={2}>
+              Get your V-Number™
+            </Text>
           </Pressable>
         </View>
       </View>
@@ -59,7 +61,8 @@ export default function QuickCheckInRow({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (palette: AppPalette) =>
+  StyleSheet.create({
   grid: {
     width: '100%',
     flexDirection: 'row',
@@ -69,12 +72,14 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: '#D7D1C2',
-    backgroundColor: '#FFFFFF',
+    borderColor: palette.border,
+    backgroundColor: palette.backgroundElevated,
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 14,
-    minHeight: 164,
+    // Icon (56) + button (42) + vertical padding. Was 164 to fit a card title;
+    // without one, space-between would have left a gap in the middle.
+    minHeight: 128,
     alignItems: 'stretch',
     justifyContent: 'space-between',
     shadowColor: '#0F140E',
@@ -102,20 +107,6 @@ const styles = StyleSheet.create({
   iconVitality: {
     backgroundColor: '#E7EED7',
   },
-  titleRow: {
-    minHeight: 52,
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  title: {
-    color: '#0F140E',
-    fontWeight: '700',
-    fontSize: 16,
-    lineHeight: 20,
-    textAlign: 'center',
-    maxWidth: '100%',
-  },
   footer: {
     width: '100%',
     alignItems: 'center',
@@ -142,4 +133,19 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     lineHeight: 20,
   },
+  buttonLabelVitality: {
+    fontSize: 13,
+    lineHeight: 16,
+    textAlign: 'center',
+  },
 });
+
+const themedStyles = {
+  light: createStyles(lightPalette),
+  dark: createStyles(darkPalette),
+} as const;
+
+// Module-private binding: the default export subscribes to the theme and syncs
+// it at render time. The companion `palette` binding went away with the card
+// titles — nothing outside createStyles' own parameter reads a palette now.
+let styles = themedStyles.dark;

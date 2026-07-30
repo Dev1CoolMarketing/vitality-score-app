@@ -13,6 +13,7 @@ import { useNotifications } from '@/hooks/useNotifications';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { DARK_MODE_ENABLED, type AppPalette } from '@/lib/theme/appTheme';
 import { usersApi } from '@/lib/api/users';
+import { VITALITY_WORD_LC } from '@/lib/branding';
 
 export default function MoreScreen() {
   const router = useRouter();
@@ -46,7 +47,7 @@ export default function MoreScreen() {
     if (!accessToken || deletingAccount) return;
     Alert.alert(
       'Delete account',
-      'This will permanently delete your profile, vitality logs, and all associated data. This action cannot be undone.',
+      `This will permanently delete your profile, ${VITALITY_WORD_LC} logs, and all associated data. This action cannot be undone.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -99,8 +100,8 @@ export default function MoreScreen() {
         </Text>
         <Text style={styles.authBody}>
           {status === 'authenticated'
-            ? 'Review your profile settings, notifications, and keep your vitality tracking close.'
-            : 'Sign in to keep your vitality score history, account settings, and privacy controls in one place.'}
+            ? `Review your profile settings, notifications, and keep your ${VITALITY_WORD_LC} tracking close.`
+            : `Sign in to keep your ${VITALITY_WORD_LC} score history, account settings, and privacy controls in one place.`}
         </Text>
         <View style={styles.authActions}>
           {status === 'authenticated' ? (
@@ -179,7 +180,7 @@ export default function MoreScreen() {
           onPress={() => router.push('/t-log')}
         >
           <Text style={styles.itemTitle}>Tracking history</Text>
-          <Text style={styles.itemSubtitle}>Review logs, trends, and your latest vitality score.</Text>
+          <Text style={styles.itemSubtitle}>Review logs, trends, and your latest {VITALITY_WORD_LC} score.</Text>
         </Pressable>
 
         {status === 'authenticated' ? (
@@ -194,7 +195,7 @@ export default function MoreScreen() {
               {deletingAccount ? 'Deleting account…' : 'Delete account'}
             </Text>
             <Text style={[styles.itemSubtitle, styles.dangerItemSubtitle]}>
-              Permanently remove your profile, vitality logs, and all associated data
+              Permanently remove your profile, {VITALITY_WORD_LC} logs, and all associated data
             </Text>
           </Pressable>
         ) : null}
@@ -211,6 +212,8 @@ export default function MoreScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Dark mode"
+                accessibilityRole="switch"
                 ios_backgroundColor={palette.switchTrack}
                 onValueChange={() => {
                   void toggleTheme();
@@ -307,7 +310,7 @@ const createStyles = (palette: AppPalette) =>
     authPrimaryButtonLabel: {
       fontSize: 15,
       fontWeight: '800',
-      color: palette.headerGradientStart,
+      color: palette.text,
     },
     authSecondaryButton: {
       minHeight: 46,

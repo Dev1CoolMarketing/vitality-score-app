@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ChevronDown, Minus, Plus } from 'lucide-react-native';
 
-import { brandPalette } from '@tshots/design-system';
+import { darkPalette, lightPalette, type AppPalette } from '@/lib/theme/appTheme';
+import { useAppTheme } from '@/hooks/useAppTheme';
 
 import FormFactorPicker from '@/components/dose-log/FormFactorPicker';
 import NumberPadSheet from '@/components/dose-log/NumberPadSheet';
@@ -76,6 +77,10 @@ export default function AmountStepper({
   onChangeFormFactor,
   value,
 }: AmountStepperProps) {
+  const { palette: themePalette, resolvedTheme } = useAppTheme();
+  // Render-time sync: see the module bindings at the end of the file.
+  palette = themePalette;
+  styles = themedStyles[resolvedTheme];
   const [manualEntryOpen, setManualEntryOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [draftAmount, setDraftAmount] = useState(value);
@@ -176,7 +181,7 @@ export default function AmountStepper({
           onPressOut={clearRepeater}
           style={styles.stepButton}
         >
-          <Minus color={brandPalette.text} size={18} />
+          <Minus color={palette.text} size={18} />
         </Pressable>
 
         <Pressable
@@ -201,7 +206,7 @@ export default function AmountStepper({
           onPressOut={clearRepeater}
           style={styles.stepButton}
         >
-          <Plus color={brandPalette.text} size={18} />
+          <Plus color={palette.text} size={18} />
         </Pressable>
       </View>
 
@@ -215,7 +220,7 @@ export default function AmountStepper({
         ]}
       >
         <Text style={styles.formFactorLabel}>{formFactorLabels[formFactor]}</Text>
-        <ChevronDown color={brandPalette.textMuted} size={16} />
+        <ChevronDown color={palette.textMuted} size={16} />
       </Pressable>
 
       {amountError ? <Text style={styles.errorText}>{amountError}</Text> : null}
@@ -247,7 +252,8 @@ export default function AmountStepper({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (palette: AppPalette) =>
+  StyleSheet.create({
   section: {
     gap: 12,
   },
@@ -258,12 +264,12 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   label: {
-    color: brandPalette.textMuted,
+    color: palette.textMuted,
     fontSize: 13,
     fontWeight: '700',
   },
   helperText: {
-    color: brandPalette.textMuted,
+    color: palette.textMuted,
     fontSize: 12,
     lineHeight: 18,
   },
@@ -278,8 +284,8 @@ const styles = StyleSheet.create({
     minHeight: 40,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: brandPalette.border,
-    backgroundColor: brandPalette.surface,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -291,7 +297,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   amountValue: {
-    color: brandPalette.text,
+    color: palette.text,
     fontSize: 30,
     fontWeight: '700',
     textAlign: 'center',
@@ -303,22 +309,34 @@ const styles = StyleSheet.create({
     gap: 6,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: brandPalette.border,
-    backgroundColor: brandPalette.surfaceMuted,
+    borderColor: palette.border,
+    backgroundColor: palette.surfaceMuted,
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
   formFactorPillError: {
-    borderColor: brandPalette.danger,
+    borderColor: palette.danger,
   },
   formFactorLabel: {
-    color: brandPalette.text,
+    color: palette.text,
     fontSize: 14,
     fontWeight: '700',
   },
   errorText: {
-    color: brandPalette.danger,
+    color: palette.dangerText,
     fontSize: 14,
     lineHeight: 20,
   },
 });
+
+const themedStyles = {
+  light: createStyles(lightPalette),
+  dark: createStyles(darkPalette),
+} as const;
+
+// Module-private helpers render only beneath the default export, which
+// subscribes to the theme and syncs these bindings at render time.
+// eslint-disable-next-line prefer-const
+let palette: AppPalette = darkPalette;
+// eslint-disable-next-line prefer-const
+let styles = themedStyles.dark;

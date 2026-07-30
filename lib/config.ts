@@ -1,8 +1,10 @@
+import { BRAND_SITE_URL } from '@/lib/branding';
+
 const rawBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://localhost:8080/v1';
 const rawProviderPortalUrl = process.env.EXPO_PUBLIC_PROVIDER_PORTAL_URL ?? 'https://vendor.t-shots.com';
 const rawLocalProviderPortalUrl =
   process.env.EXPO_PUBLIC_VENDOR_URL ?? process.env.NEXT_PUBLIC_VENDOR_URL ?? 'http://localhost:3000';
-const rawTshotsWebUrl = process.env.EXPO_PUBLIC_TSHOTS_WEB_URL ?? 'https://vitalityscore.org';
+const rawTshotsWebUrl = process.env.EXPO_PUBLIC_TSHOTS_WEB_URL ?? BRAND_SITE_URL;
 const rawTshotsAppStoreUrl =
   process.env.EXPO_PUBLIC_TSHOTS_APP_STORE_URL ??
   'https://apps.apple.com/us/app/vitality-score/id6774288154';

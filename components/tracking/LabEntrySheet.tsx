@@ -12,7 +12,8 @@ import DatePicker from 'react-native-ui-datepicker';
 import dayjs from 'dayjs';
 import { ChevronDown } from 'lucide-react-native';
 
-import { brandPalette } from '@tshots/design-system';
+import { darkPalette, lightPalette, type AppPalette } from '@/lib/theme/appTheme';
+import { useAppTheme } from '@/hooks/useAppTheme';
 
 import {
   getReferenceSuggestion,
@@ -70,6 +71,10 @@ export default function LabEntrySheet({
   saving = false,
   visible,
 }: LabEntrySheetProps) {
+  const { palette: themePalette, resolvedTheme } = useAppTheme();
+  // Render-time sync: see the module bindings at the end of the file.
+  palette = themePalette;
+  styles = themedStyles[resolvedTheme];
   const fallbackHormone = initialHormone ?? enabledHormones[0] ?? 'testosterone';
   const [hormone, setHormone] = useState<HormoneReadingKey>(fallbackHormone);
   const [dateTaken, setDateTaken] = useState(buildToday);
@@ -498,7 +503,7 @@ const datePickerStyles = {
     color: '#0F140E',
   },
   selected: {
-    backgroundColor: brandPalette.accent,
+    backgroundColor: lightPalette.accent,
     borderRadius: 10,
   },
   selected_label: {
@@ -507,16 +512,17 @@ const datePickerStyles = {
   },
   today: {
     borderWidth: 1,
-    borderColor: brandPalette.accent,
+    borderColor: lightPalette.accent,
     borderRadius: 10,
   },
   today_label: {
-    color: brandPalette.accent,
+    color: lightPalette.accent,
     fontWeight: '700' as const,
   },
 };
 
-const styles = StyleSheet.create({
+const createStyles = (palette: AppPalette) =>
+  StyleSheet.create({
   overlay: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -525,7 +531,7 @@ const styles = StyleSheet.create({
   sheet: {
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    backgroundColor: brandPalette.surface,
+    backgroundColor: palette.surface,
     paddingHorizontal: 16,
     paddingTop: 10,
     paddingBottom: 24,
@@ -542,7 +548,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 5,
     borderRadius: 999,
-    backgroundColor: brandPalette.border,
+    backgroundColor: palette.border,
   },
   header: {
     flexDirection: 'row',
@@ -551,20 +557,20 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   title: {
-    color: brandPalette.text,
+    color: palette.text,
     fontSize: 20,
     fontWeight: '800',
   },
   closeButton: {
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: brandPalette.border,
-    backgroundColor: brandPalette.surface,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
   closeLabel: {
-    color: brandPalette.text,
+    color: palette.text,
     fontSize: 14,
     fontWeight: '700',
   },
@@ -575,8 +581,8 @@ const styles = StyleSheet.create({
   hormoneChip: {
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: brandPalette.border,
-    backgroundColor: brandPalette.surface,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
@@ -585,7 +591,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#EEF3E6',
   },
   hormoneChipLabel: {
-    color: brandPalette.textMuted,
+    color: palette.textMuted,
     fontSize: 13,
     fontWeight: '700',
   },
@@ -608,12 +614,13 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
   anchorValue: {
-    color: brandPalette.text,
+    // Fixed dark text: anchorCard keeps its light-blue background in both themes.
+    color: '#0f172a',
     fontSize: 18,
     fontWeight: '800',
   },
   anchorBody: {
-    color: brandPalette.textMuted,
+    color: '#334155',
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '600',
@@ -622,7 +629,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   fieldLabel: {
-    color: brandPalette.text,
+    color: palette.text,
     fontSize: 14,
     fontWeight: '800',
   },
@@ -630,8 +637,8 @@ const styles = StyleSheet.create({
     minHeight: 48,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: brandPalette.border,
-    backgroundColor: brandPalette.surface,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
     paddingHorizontal: 14,
     paddingVertical: 12,
     flexDirection: 'row',
@@ -640,7 +647,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   fieldButtonLabel: {
-    color: brandPalette.text,
+    color: palette.text,
     fontSize: 15,
     fontWeight: '700',
   },
@@ -659,11 +666,11 @@ const styles = StyleSheet.create({
     minHeight: 48,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: brandPalette.border,
-    backgroundColor: brandPalette.surface,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    color: brandPalette.text,
+    color: palette.text,
     fontSize: 15,
     fontWeight: '600',
   },
@@ -678,7 +685,7 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   optionalToggleLabel: {
-    color: brandPalette.accent,
+    color: palette.accent,
     fontSize: 14,
     fontWeight: '700',
   },
@@ -703,7 +710,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 16,
-    backgroundColor: brandPalette.accent,
+    backgroundColor: palette.accent,
     minHeight: 52,
     paddingHorizontal: 16,
   },
@@ -718,15 +725,15 @@ const styles = StyleSheet.create({
   datePickerCard: {
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: brandPalette.border,
-    backgroundColor: '#fff',
+    borderColor: palette.border,
+    backgroundColor: palette.backgroundElevated,
     padding: 10,
   },
   optionRow: {
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: brandPalette.border,
-    backgroundColor: brandPalette.surface,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
     paddingHorizontal: 14,
     paddingVertical: 14,
   },
@@ -735,7 +742,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#EEF3E6',
   },
   optionLabel: {
-    color: brandPalette.text,
+    color: palette.text,
     fontSize: 15,
     fontWeight: '700',
   },
@@ -743,3 +750,15 @@ const styles = StyleSheet.create({
     color: '#2E5530',
   },
 });
+
+const themedStyles = {
+  light: createStyles(lightPalette),
+  dark: createStyles(darkPalette),
+} as const;
+
+// Module-private helpers render only beneath the default export, which
+// subscribes to the theme and syncs these bindings at render time.
+// eslint-disable-next-line prefer-const
+let palette: AppPalette = darkPalette;
+// eslint-disable-next-line prefer-const
+let styles = themedStyles.dark;
