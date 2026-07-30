@@ -57,7 +57,16 @@ describe('Auth screens', () => {
       customerFavorites: [],
       toggleFavorite: jest.fn().mockResolvedValue(undefined),
       refreshCustomerData: jest.fn().mockResolvedValue(undefined),
-      createCustomerProfile: jest.fn().mockResolvedValue(null),
+      createCustomerProfile: jest.fn().mockResolvedValue({
+        username: 'swift-otter-1234',
+        name: 'Johnny',
+        birthYear: 1985,
+      }),
+      regenerateCustomerUsername: jest.fn().mockResolvedValue({
+        username: 'quiet-fox-2200',
+        name: 'Johnny',
+        birthYear: 1985,
+      }),
     };
     mockUseAuth.mockImplementation(() => contextValue);
   });
@@ -175,32 +184,11 @@ describe('Auth screens', () => {
     expect(getAllByText('Hide')).toHaveLength(2);
   });
 
-  it('shows the linked vitality score after onboarding when one is returned', async () => {
+  it('moves from profile to username and then redirects to the first assessment', async () => {
     const createCustomerProfileMock = jest.fn().mockResolvedValue({
-      id: 'lead-1',
-      email: 'new@example.com',
-      source: 'vitality-score',
-      totalScore: 84,
-      completedMetricCount: 10,
-      scores: {
-        erectionStrength: 8,
-        morningErections: 8,
-        libido: 9,
-        sexualThoughts: 9,
-        energyLevels: 8,
-        moodStability: 8,
-        strengthEndurance: 9,
-        concentrationSharpness: 9,
-        bodyComposition: 8,
-        sleepQuality: 8,
-      },
-      band: {
-        rangeLabel: '80 - 100',
-        label: 'Strong vitality',
-        color: '#16a34a',
-      },
-      createdAt: new Date().toISOString(),
-      claimedAt: new Date().toISOString(),
+      username: 'swift-otter-1234',
+      name: 'Johnny',
+      birthYear: 1988,
     });
 
     contextValue.status = 'authenticated';
@@ -214,7 +202,7 @@ describe('Auth screens', () => {
     } as any;
     contextValue.createCustomerProfile = createCustomerProfileMock as any;
 
-    const { getByPlaceholderText, getByText, findByText, findByTestId } = render(<OnboardingScreen />);
+    const { getByPlaceholderText, getByText, getByTestId, findByText } = render(<OnboardingScreen />);
 
     fireEvent.changeText(getByPlaceholderText('John Doe'), 'Johnny');
     fireEvent.changeText(getByPlaceholderText('1990'), '1988');
@@ -227,20 +215,19 @@ describe('Auth screens', () => {
       }),
     );
 
-    expect(await findByTestId('onboarding-vitality-modal')).toBeTruthy();
-    expect(await findByText('Your Vitality Score™')).toBeTruthy();
-    expect(await findByText('84/100')).toBeTruthy();
-    expect(await findByText('Category review')).toBeTruthy();
-    expect(await findByText('Sexual Vitality')).toBeTruthy();
-    expect(await findByText('Mental Vitality')).toBeTruthy();
-    expect(await findByText('Physical Vitality')).toBeTruthy();
-    expect(await findByTestId('onboarding-vitality-category-sexualVitalityScore-icon')).toBeTruthy();
-    expect((await findByTestId('onboarding-vitality-category-sexualVitalityScore-progress')).props.accessibilityValue.now).toBe(34);
-    expect((await findByTestId('onboarding-vitality-category-mentalVitalityScore-progress')).props.accessibilityValue.now).toBe(25);
-    expect((await findByTestId('onboarding-vitality-category-physicalVitalityScore-progress')).props.accessibilityValue.now).toBe(25);
+    expect(await findByText('@swift-otter-1234')).toBeTruthy();
     expect(mockReplace).not.toHaveBeenCalled();
-
-    fireEvent.press(getByText('Continue to app'));
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/(tabs)'));
+    fireEvent.press(getByTestId('onboarding-continue-username'));
+    expect(await findByText('Ready to get started?')).toBeTruthy();
+    fireEvent.press(getByTestId('onboarding-start-first-assessment'));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({
+      pathname: '/(tabs)/t-log',
+      params: {
+        logType: 'vitality',
+        start: 'assessment',
+        onboarding: 'first-assessment',
+        returnTo: '/(tabs)',
+      },
+    }));
   });
 });

@@ -11,7 +11,8 @@ import { ApiError, COOKIE_AUTH_TOKEN } from '@/lib/api/client';
 import {
   customersApi,
   type CustomerFavoriteStore,
-  type OnboardingVitalityScore,
+  type CustomerProfileMutationResponse,
+  type CustomerProfileRecord,
 } from '@/lib/api/customers';
 import {
   getSupabaseClient,
@@ -39,7 +40,8 @@ interface AuthContextValue {
   createCustomerProfile: (payload: {
     name: string;
     birthYear: number;
-  }) => Promise<OnboardingVitalityScore | null>;
+  }) => Promise<CustomerProfileMutationResponse>;
+  regenerateCustomerUsername: () => Promise<CustomerProfileRecord>;
 }
 
 type AuthState = {
@@ -527,10 +529,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         birthYear: payload.birthYear,
       });
       await loadCustomerData(state.accessToken, state.user, { force: true });
-      return response.onboardingVitalityScore ?? null;
+      return response;
     },
     [loadCustomerData, state.accessToken, state.status, state.user],
   );
+
+  const regenerateCustomerUsername = useCallback(async () => {
+    if (state.status !== 'authenticated' || !state.accessToken) {
+      throw new Error('Login required');
+    }
+    const response = await customersApi.regenerateUsername(state.accessToken);
+    await loadCustomerData(state.accessToken, state.user, { force: true });
+    return response;
+  }, [loadCustomerData, state.accessToken, state.status, state.user]);
 
   const toggleFavorite = useCallback(
     async (storeId: string) => {
@@ -560,6 +571,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       toggleFavorite,
       refreshCustomerData,
       createCustomerProfile,
+      regenerateCustomerUsername,
     }),
     [
       customerFavorites,
@@ -574,6 +586,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       register,
       toggleFavorite,
       createCustomerProfile,
+      regenerateCustomerUsername,
     ],
   );
 

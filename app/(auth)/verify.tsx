@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Link, useLocalSearchParams } from 'expo-router';
 import * as Linking from 'expo-linking';
@@ -12,12 +12,40 @@ import { TRADEMARK_NAME } from '@/lib/branding';
 
 type VerifyStatus = 'loading' | 'success' | 'error';
 
+type EmailOtpType = 'signup' | 'email' | 'recovery' | 'invite' | 'magiclink' | 'email_change';
+const EMAIL_OTP_TYPES: readonly EmailOtpType[] = [
+  'signup', 'email', 'recovery', 'invite', 'magiclink', 'email_change',
+];
+
+const normalizeOtpType = (value: string): EmailOtpType => {
+  const normalized = value.trim().toLowerCase();
+  return (EMAIL_OTP_TYPES as readonly string[]).includes(normalized)
+    ? (normalized as EmailOtpType)
+    : 'signup';
+};
+
+const resolveVerifyErrorMessage = (value: unknown) => {
+  const code = typeof value === 'object' && value && 'code' in value
+    ? String((value as { code?: unknown }).code ?? '').toLowerCase()
+    : '';
+  const text = (typeof value === 'object' && value && 'message' in value
+    ? String((value as { message?: unknown }).message ?? '')
+    : typeof value === 'string' ? value : '').replace(/\+/g, ' ').toLowerCase();
+  return code === 'otp_expired' || text.includes('expired') || text.includes('invalid')
+    ? 'This link has expired or has already been used. If you already verified your email, sign in below; otherwise request a new link.'
+    : 'Verification failed. Please request a new link.';
+};
+
 export default function VerifyEmailScreen() {
   const params = useLocalSearchParams<{
     code?: string;
     token?: string;
+    token_hash?: string;
+    type?: string;
     access_token?: string;
     refresh_token?: string;
+    error_description?: string;
+    error_code?: string;
   }>();
   const url = Linking.useURL();
   const [status, setStatus] = useState<VerifyStatus>('loading');
@@ -41,6 +69,22 @@ export default function VerifyEmailScreen() {
 
   const [accessToken, setAccessToken] = useState(initialAccessToken);
   const [refreshToken, setRefreshToken] = useState(initialRefreshToken);
+  const verifyAttemptedRef = useRef(false);
+  const mountedRef = useRef(true);
+  const [tokenHash, setTokenHash] = useState(
+    typeof params.token_hash === 'string' ? params.token_hash : '',
+  );
+  const [otpType, setOtpType] = useState(typeof params.type === 'string' ? params.type : '');
+  const [authError, setAuthError] = useState(
+    typeof params.error_description === 'string'
+      ? params.error_description
+      : typeof params.error_code === 'string' ? params.error_code : '',
+  );
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   useEffect(() => {
     if (url === null) {
@@ -52,31 +96,45 @@ export default function VerifyEmailScreen() {
       const hashParams = new URLSearchParams(hash);
       const accessFromUrl = hashParams.get('access_token') ?? '';
       const refreshFromUrl = hashParams.get('refresh_token') ?? '';
+      const tokenHashFromUrl = hashParams.get('token_hash') ?? '';
+      const typeFromUrl = hashParams.get('type') ?? '';
+      const errorFromUrl = hashParams.get('error_description') ?? hashParams.get('error_code') ?? '';
       if (accessFromUrl) {
         setAccessToken(accessFromUrl);
       }
       if (refreshFromUrl) {
         setRefreshToken(refreshFromUrl);
       }
+      if (tokenHashFromUrl) setTokenHash(tokenHashFromUrl);
+      if (typeFromUrl) setOtpType(typeFromUrl);
+      if (errorFromUrl) setAuthError(errorFromUrl);
     }
     setParsedUrl(true);
   }, [url]);
 
   useEffect(() => {
-    let cancelled = false;
     const verify = async () => {
       const code = typeof params.code === 'string' ? params.code.trim() : '';
+      const hash = tokenHash.trim();
       const access = accessToken.trim();
       const refresh = refreshToken.trim();
+      const error = authError.trim();
 
-      if (!code && !parsedUrl) {
+      if (!code && !hash && !error && !parsedUrl) {
         return;
       }
-      if (!code && (!access || !refresh)) {
+      if (error) {
         setStatus('error');
-        setMessage('Verification link is missing.');
+        setMessage(resolveVerifyErrorMessage(error));
         return;
       }
+      if (!code && !hash && (!access || !refresh)) {
+        setStatus('error');
+        setMessage('Verification link is missing or incomplete.');
+        return;
+      }
+      if (verifyAttemptedRef.current) return;
+      verifyAttemptedRef.current = true;
 
       try {
         const supabase = getSupabaseClient();
@@ -86,42 +144,36 @@ export default function VerifyEmailScreen() {
           });
           throw new Error(getSupabaseUserFacingErrorMessage());
         }
-        if (code) {
-          const { error } = await supabase.auth.exchangeCodeForSession(code);
-          if (error) {
-            throw error;
-          }
+        if (hash) {
+          const { error: verifyError } = await supabase.auth.verifyOtp({
+            type: normalizeOtpType(otpType),
+            token_hash: hash,
+          });
+          if (verifyError) throw verifyError;
+        } else if (code) {
+          const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+          if (exchangeError) throw exchangeError;
         } else {
-          const { error } = await supabase.auth.setSession({
+          const { error: sessionError } = await supabase.auth.setSession({
             access_token: access,
             refresh_token: refresh,
           });
-          if (error) {
-            throw error;
-          }
+          if (sessionError) throw sessionError;
         }
 
         await supabase.auth.signOut();
-        if (cancelled) {
-          return;
-        }
+        if (!mountedRef.current) return;
         setStatus('success');
-        setMessage('Email verified! Please sign in to continue.');
-      } catch {
-        if (cancelled) {
-          return;
-        }
+        setMessage('Email verified. Please sign back in to continue.');
+      } catch (verifyError) {
+        if (!mountedRef.current) return;
         setStatus('error');
-        setMessage('Verification failed. Please request a new link.');
+        setMessage(resolveVerifyErrorMessage(verifyError));
       }
     };
 
-    verify();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [accessToken, parsedUrl, params.code, refreshToken]);
+    void verify();
+  }, [accessToken, authError, otpType, parsedUrl, params.code, refreshToken, tokenHash]);
 
   return (
     <View style={styles.page}>

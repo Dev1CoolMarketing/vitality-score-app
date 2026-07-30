@@ -1,4 +1,5 @@
 import { Tabs, usePathname, useRouter } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
 import React, { useEffect, useMemo } from 'react';
 import { Platform, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,13 +13,15 @@ import TabBarBackground from '@/components/ui/TabBarBackground';
 import { useAuth } from '@/hooks/useAuth';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useNotifications } from '@/hooks/useNotifications';
+import { hormoneLogsApi } from '@/lib/api/hormoneLogs';
+import { getCompletedVitalityScore } from '@/lib/trackingOverview';
 
 export default function TabLayout() {
   const router = useRouter();
   const pathname = usePathname();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { status, user } = useAuth();
+  const { accessToken, status, user } = useAuth();
   const { palette } = useAppTheme();
   const { unreadCount } = useNotifications();
   const onboardingHref = useMemo(
@@ -31,14 +34,32 @@ export default function TabLayout() {
   const unreadBadgeLabel = unreadCount > 99 ? '99+' : String(unreadCount);
   const moreTabBadge =
     status === 'authenticated' && unreadCount > 0 ? unreadBadgeLabel : undefined;
+  const shouldCheckOnboarding =
+    status === 'authenticated' &&
+    user?.role !== 'vendor' &&
+    Boolean(user?.customerProfile) &&
+    Boolean(accessToken);
+  const onboardingLogsQuery = useQuery({
+    queryKey: ['onboarding-vitality-completion', accessToken],
+    enabled: shouldCheckOnboarding,
+    queryFn: () => hormoneLogsApi.listMineAll(accessToken as string),
+    staleTime: 30_000,
+  });
+  const hasCompletedFirstAssessment = Boolean(
+    onboardingLogsQuery.data?.some((log) => getCompletedVitalityScore(log) !== null),
+  );
+  const isAssessmentRoute = pathname === '/t-log';
   const requiresCustomerOnboarding =
-    status === 'authenticated' && user?.role !== 'vendor' && !user?.customerProfile;
+    status === 'authenticated' &&
+    user?.role !== 'vendor' &&
+    (!user?.customerProfile ||
+      (onboardingLogsQuery.isSuccess && !hasCompletedFirstAssessment));
 
   useEffect(() => {
-    if (requiresCustomerOnboarding) {
+    if (requiresCustomerOnboarding && !isAssessmentRoute) {
       router.replace(onboardingHref as any);
     }
-  }, [onboardingHref, requiresCustomerOnboarding, router]);
+  }, [isAssessmentRoute, onboardingHref, requiresCustomerOnboarding, router]);
   const isWebMobile = Platform.OS === 'web' && width < 768;
   const showTabLabels = Platform.OS !== 'web' || isWebMobile;
   const iosBottomPadding = Math.max(2, insets.bottom - 1);

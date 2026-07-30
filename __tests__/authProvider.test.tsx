@@ -37,6 +37,7 @@ jest.mock('@/lib/api/customers', () => ({
     addFavorite: jest.fn(),
     removeFavorite: jest.fn(),
     createProfile: jest.fn(),
+    regenerateUsername: jest.fn(),
   },
 }));
 
@@ -290,8 +291,11 @@ describe('AuthProvider', () => {
       result = await auth.createCustomerProfile({ name: 'Johnny', birthYear: 1985 });
     });
     expect(result).toMatchObject({
-      totalScore: 84,
-      band: { label: 'Strong vitality' },
+      username: 'swift-otter-1234',
+      onboardingVitalityScore: {
+        totalScore: 84,
+        band: { label: 'Strong vitality' },
+      },
     });
   });
 

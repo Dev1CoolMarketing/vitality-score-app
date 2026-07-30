@@ -27,9 +27,7 @@ export default function RegisterScreen() {
   const [birthYear, setBirthYear] = useState('');
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
-  const [pendingVerificationEmail, setPendingVerificationEmail] = useState('');
   const trimmedEmail = email.trim().toLowerCase();
   const resendHref = {
     pathname: '/(auth)/resend-verification' as const,
@@ -60,11 +58,6 @@ export default function RegisterScreen() {
     setEmail(value);
     if (error) {
       setError('');
-    }
-    const normalized = value.trim().toLowerCase();
-    if (pendingVerificationEmail && normalized !== pendingVerificationEmail) {
-      setPendingVerificationEmail('');
-      setSuccess('');
     }
   };
 
@@ -125,8 +118,10 @@ export default function RegisterScreen() {
         termsVersion: TERMS_AND_SERVICES_VERSION,
       });
       if (result.requiresVerification) {
-        setPendingVerificationEmail(trimmedEmail);
-        setSuccess(`Verification email sent to ${trimmedEmail}. Confirm your account to continue.`);
+        router.replace({
+          pathname: '/(auth)/verification-sent',
+          params: { email: trimmedEmail },
+        });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to create your account right now.');
@@ -287,7 +282,6 @@ export default function RegisterScreen() {
             </View>
 
             {error ? <Text style={styles.errorText}>{error}</Text> : null}
-            {success ? <Text style={styles.successText}>{success}</Text> : null}
             <View style={styles.inlineLinkRow}>
               <Link href={resendHref}>
                 <Text style={styles.inlineLink}>Need a new verification email?</Text>

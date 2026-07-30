@@ -239,6 +239,23 @@ describe('VitalityLogScreen', () => {
     );
   });
 
+  it('skips optional tracking during onboarding and never shows testosterone collection', () => {
+    const props = createProps();
+    const screen = render(
+      <VitalityLogScreen {...props} skipOptionalTracking />,
+    );
+
+    advanceSteps(screen, 9);
+    fireEvent(screen.getByTestId('metric-sleepQuality-slider'), 'accessibilityAction', {
+      nativeEvent: { actionName: 'increment' },
+    });
+
+    expect(screen.getByTestId('vitality-save')).toBeTruthy();
+    expect(screen.queryByTestId('optional-tracking-option-includeTestosterone')).toBeNull();
+    fireEvent.press(screen.getByTestId('vitality-save'));
+    expect(props.onSave).toHaveBeenCalled();
+  });
+
   it('keeps mobile users on optional tracking when toggling an option', () => {
     const props = createProps(390);
     const screen = render(<VitalityLogScreen {...props} />);

@@ -46,6 +46,7 @@ type VitalityLogScreenProps = {
     key: VitalityTrackingToggleKey,
   ) => void | Promise<void>;
   preferencesLoading?: boolean;
+  skipOptionalTracking?: boolean;
   style?: StyleProp<ViewStyle>;
   trackingErrors?: VitalityTrackingFieldErrors;
   viewportWidth?: number;
@@ -114,6 +115,7 @@ export default function VitalityLogScreen({
   onSave,
   onToggleTrackingPreference,
   preferencesLoading = false,
+  skipOptionalTracking = false,
   style,
   trackingErrors,
   viewportWidth,
@@ -157,12 +159,16 @@ export default function VitalityLogScreen({
       ? VITALITY_QUESTION_STEPS[activeStepIndex]
       : null;
   const isOptionalTrackingStep = activeStepIndex === OPTIONAL_TRACKING_INDEX;
-  const isLastStep = activeStepIndex === OPTIONAL_TRACKING_INDEX;
+  const isLastQuestion = activeStepIndex === VITALITY_QUESTION_STEPS.length - 1;
+  const isLastStep = activeStepIndex === OPTIONAL_TRACKING_INDEX ||
+    (skipOptionalTracking && isLastQuestion);
   const activeMetric = activeMetricId ? findMetricDescriptor(activeMetricId) : null;
   const primaryActionLabel = isOptionalTrackingStep
     ? `Save ${TRADEMARK_NAME}`
-    : activeStepIndex === VITALITY_QUESTION_STEPS.length - 1
-      ? 'Optional tracking'
+    : isLastQuestion
+      ? skipOptionalTracking
+        ? `Save ${TRADEMARK_NAME}`
+        : 'Optional tracking'
       : 'Next question';
   // Block advancing past a metric until it's rated, and block the final save
   // until all 10 metrics have a value so a real /100 score always exists.

@@ -76,6 +76,7 @@ import {
 import { darkPalette, lightPalette, type AppPalette } from "@/lib/theme/appTheme";
 import { useAppTheme } from "@/hooks/useAppTheme";
 import { SHEET_MAX_WIDTH, WIDE_CONTENT_MAX_WIDTH } from "@/styles/layout";
+import { resolveReturnTo } from "@/lib/returnTo";
 const moodLabels = buildSliderDescriptorMap(
   doseMoodSliderCopy.selectedDescriptors,
   doseMoodSliderCopy.scoreOffset,
@@ -248,15 +249,29 @@ export default function TLogScreen() {
   // Render-time sync: see the module bindings at the end of the file.
   palette = themePalette;
   styles = themedStyles[resolvedTheme];
-  const { logType: logTypeParam, start: startParam } = useLocalSearchParams<{
+  const {
+    logType: logTypeParam,
+    start: startParam,
+    onboarding: onboardingParam,
+    returnTo: returnToParam,
+  } = useLocalSearchParams<{
     logType?: string;
     start?: string;
+    onboarding?: string;
+    returnTo?: string;
   }>();
   const directVitalityAssessmentRequested = (() => {
     const rawLogType = Array.isArray(logTypeParam) ? logTypeParam[0] : logTypeParam;
     const rawStart = Array.isArray(startParam) ? startParam[0] : startParam;
     return rawLogType === "vitality" && rawStart === "assessment";
   })();
+  const firstAssessmentOnboardingRequested = (() => {
+    const raw = Array.isArray(onboardingParam) ? onboardingParam[0] : onboardingParam;
+    return raw === "first-assessment";
+  })();
+  const [onboardingReturnTo] = useState(() =>
+    resolveReturnTo(Array.isArray(returnToParam) ? returnToParam[0] : returnToParam),
+  );
   const { accessToken, status } = useAuth();
   const { pushLogin } = useLoginRedirect();
   const queryClient = useQueryClient();
@@ -278,6 +293,10 @@ export default function TLogScreen() {
   const [directVitalityFlowActive, setDirectVitalityFlowActive] = useState(
     directVitalityAssessmentRequested,
   );
+  const [firstAssessmentOnboardingFlow] = useState(
+    directVitalityAssessmentRequested && firstAssessmentOnboardingRequested,
+  );
+  const [onboardingCompleteVisible, setOnboardingCompleteVisible] = useState(false);
   const [insightLogs, setInsightLogs] = useState<HormoneLog[]>([]);
   const [energyScores, setEnergyScores] = useState<EnergyScores>(() =>
     buildEmptyEnergyScores(),
@@ -308,6 +327,7 @@ export default function TLogScreen() {
   const [dosageResultData, setDosageResultData] =
     useState<DosageResultData | null>(null);
   const resultsShareCardRef = useRef<View>(null);
+  const directAssessmentLaunchHandledRef = useRef(false);
   const [pickerDraft, setPickerDraft] = useState<dayjs.Dayjs | null>(null);
   const refreshLatestAndRecent = useCallback(
     async (options?: { isActive?: () => boolean }) => {
@@ -811,12 +831,12 @@ export default function TLogScreen() {
   useEffect(() => {
     if (requestedLogType !== "vitality") return;
     if (requestedVitalityStart !== "assessment") return;
+    if (directAssessmentLaunchHandledRef.current) return;
+    directAssessmentLaunchHandledRef.current = true;
     startDirectVitalityAssessment();
-    router.replace("/t-log");
   }, [
     requestedLogType,
     requestedVitalityStart,
-    router,
     startDirectVitalityAssessment,
   ]);
 
@@ -837,6 +857,12 @@ export default function TLogScreen() {
 
   const closeCompletedVitalityFlow = () => {
     setVitalityResultData(null);
+    if (firstAssessmentOnboardingFlow) {
+      resetCheckInState();
+      setFormOpen(false);
+      setOnboardingCompleteVisible(true);
+      return;
+    }
     if (directVitalityFlowActive) {
       closeDirectVitalityAssessment();
       return;
@@ -848,16 +874,26 @@ export default function TLogScreen() {
     nextScores: EnergyScores,
     tracking: VitalityTrackingValues,
   ) => {
+    const assessmentTracking = firstAssessmentOnboardingFlow
+      ? {
+          ...tracking,
+          preferences: {
+            ...tracking.preferences,
+            includeTestosterone: false,
+          },
+          testosteroneLevel: '',
+        }
+      : tracking;
     setEnergyScores(nextScores);
     setForm((prev) => ({
       ...prev,
-      testosteroneLevel: tracking.testosteroneLevel,
-      exerciseDurationMinutes: tracking.exerciseDurationMinutes,
-      exerciseIntensity: tracking.exerciseIntensity,
-      sleepHours: tracking.sleepHours,
-      stressLevel: tracking.stressLevel,
-      weightLbs: tracking.weightLbs,
-      moodNotes: tracking.notes,
+      testosteroneLevel: assessmentTracking.testosteroneLevel,
+      exerciseDurationMinutes: assessmentTracking.exerciseDurationMinutes,
+      exerciseIntensity: assessmentTracking.exerciseIntensity,
+      sleepHours: assessmentTracking.sleepHours,
+      stressLevel: assessmentTracking.stressLevel,
+      weightLbs: assessmentTracking.weightLbs,
+      moodNotes: assessmentTracking.notes,
     }));
     clearFieldError("testosteroneLevel");
     clearFieldError("exerciseDurationMinutes");
@@ -868,7 +904,7 @@ export default function TLogScreen() {
     if (logType === "vitality") {
       void handleSubmit({
         energyScores: nextScores,
-        tracking,
+        tracking: assessmentTracking,
       });
     }
   };
@@ -1204,6 +1240,9 @@ export default function TLogScreen() {
       // The Home widgets (latest T goal bar, vitality hero) and the Trends tab
       // read from this query; without invalidation they keep the pre-save cache.
       void queryClient.invalidateQueries({ queryKey: ["vitality-logs"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["onboarding-vitality-completion", accessToken],
+      });
       if (logType === "vitality" && vitalitySummary) {
         // The log is already persisted above; stay in the flow modal and show
         // the success screen in place instead of closing it.
@@ -1390,6 +1429,7 @@ export default function TLogScreen() {
                   onSave={saveScoreSheet}
                   onToggleTrackingPreference={toggleVitalityPreference}
                   preferencesLoading={preferencesLoading}
+                  skipOptionalTracking={firstAssessmentOnboardingFlow}
                   style={[styles.vitalityScreen, styles.modalWide]}
                   trackingErrors={vitalityTrackingErrors}
                 />
@@ -1754,6 +1794,32 @@ export default function TLogScreen() {
                 </Text>
               </>
             ) : null}
+          </View>
+        </View>
+      </Modal>
+      <Modal
+        animationType="fade"
+        onRequestClose={() => undefined}
+        transparent
+        visible={onboardingCompleteVisible}
+      >
+        <View style={styles.calendarInfoOverlay}>
+          <View style={[styles.calendarInfoCard, styles.modalWide]}>
+            <Text style={styles.sectionTitle}>Your first assessment is complete</Text>
+            <Text style={styles.bodySubtle}>
+              Your profile and first {TRADEMARK_NAME} are ready. You can now explore the app.
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setOnboardingCompleteVisible(false);
+                router.replace(onboardingReturnTo as any);
+              }}
+              style={styles.primaryButton}
+              testID="onboarding-complete-continue"
+            >
+              <Text style={styles.primaryLabel}>Continue to app</Text>
+            </Pressable>
           </View>
         </View>
       </Modal>
