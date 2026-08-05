@@ -2,7 +2,7 @@
   "expo": {
     "name": "Vitality Score",
     "slug": "vitality-score-app",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/images/vitality-logo.png",
     "scheme": "vitalityscore",
@@ -84,9 +84,9 @@
       }
     },
     "owner": "dev1coolmarketing",
-    "runtimeVersion": "1.0.1-r1",
+    "runtimeVersion": "1.0.2-r1",
     "updates": {
-      "url": "https://u.expo.dev/ba0f061e-2d39-4725-a5b1-edc5cfc97b02"
+      "url": "https://u.expo.dev/c3529c15-09c0-4c0a-842d-16f37e23b359"
     }
   }
 }

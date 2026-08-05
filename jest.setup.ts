@@ -38,6 +38,15 @@ jest.mock('expo-sharing', () => ({
   shareAsync: jest.fn(async () => undefined),
 }));
 
+jest.mock('expo-mail-composer', () => ({
+  composeAsync: jest.fn(async () => ({ status: 'sent' })),
+  isAvailableAsync: jest.fn(async () => true),
+}));
+
+jest.mock('expo-print', () => ({
+  printToFileAsync: jest.fn(async () => ({ uri: 'file:///tmp/vitality-score.pdf' })),
+}));
+
 jest.mock('react-native-view-shot', () => ({
   captureRef: jest.fn(async () => 'file:///tmp/vitality-score.png'),
 }));

@@ -14,7 +14,6 @@ import type {
   VitalityCategoryScoreSummary,
   VitalityTrendCategoryKey,
 } from "@/lib/vitality";
-import { VITALITY_WORD } from "@/lib/branding";
 
 const vNumberLogo = require("../../assets/images/vitality-logo.png");
 
@@ -113,7 +112,7 @@ export default function VitalityOverviewBars({
   rowDeltaIndicators,
   score,
   scorePosition = "top",
-  scoreLabel = `Total ${VITALITY_WORD}`,
+  scoreLabel = "V-Number™",
   scoreMax = 100,
   showTotal = true,
   testIDPrefix,

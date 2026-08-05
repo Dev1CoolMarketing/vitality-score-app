@@ -62,6 +62,13 @@
         "EXPO_PUBLIC_TSHOTS_APP_STORE_URL": "https://apps.apple.com/us/app/vitality-score/id6774288154"
       }
     },
+    "vitality-apk": {
+      "extends": "vitality-production",
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      }
+    },
     "vigor-production": {
       "extends": "vitality-production",
       "channel": "vigor-production",

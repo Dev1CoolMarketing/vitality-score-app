@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react-native';
+import { fireEvent, render } from '@testing-library/react-native';
 
 import VitalitySuccessScreen from '@/components/vitality/VitalitySuccessScreen';
 import {
@@ -8,6 +8,26 @@ import {
 } from '@/lib/vitality';
 
 describe('VitalitySuccessScreen', () => {
+  it('opens the report sharing options before exporting', () => {
+    const energyScores = buildEmptyEnergyScores();
+    const screen = render(
+      <VitalitySuccessScreen
+        band={getVitalityBand(0)}
+        categories={summarizeVitalityCategoryScores(energyScores)}
+        energyScores={energyScores}
+        onClose={jest.fn()}
+        score={0}
+      />,
+    );
+
+    fireEvent.press(screen.getByTestId('vitality-success-share'));
+
+    expect(screen.getByTestId('vitality-share-consent-modal')).toBeTruthy();
+    expect(screen.getByText('Email report')).toBeTruthy();
+    expect(screen.getByText('Save image')).toBeTruthy();
+    expect(screen.getByText('Save PDF')).toBeTruthy();
+  });
+
   it('shows sexual, mental, and physical scores as progress bars', () => {
     const energyScores = {
       ...buildEmptyEnergyScores(),
@@ -34,7 +54,7 @@ describe('VitalitySuccessScreen', () => {
       />,
     );
 
-    expect(screen.getByText('Total Vitality')).toBeTruthy();
+    expect(screen.getByText('V-Number™')).toBeTruthy();
     expect(screen.getByText('Sexual')).toBeTruthy();
     expect(screen.getByText('Mental')).toBeTruthy();
     expect(screen.getByText('Physical')).toBeTruthy();

@@ -1,106 +1,96 @@
 import type { RefObject } from 'react';
 import { Alert, Platform, type View } from 'react-native';
+import * as MailComposer from 'expo-mail-composer';
+import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { captureRef } from 'react-native-view-shot';
+
 import { TRADEMARK_NAME } from '@/lib/branding';
 
-const SHARE_FILENAME = 'vitality-score.png';
-const SHARE_DIALOG_TITLE = `Share your ${TRADEMARK_NAME}`;
-const SHARE_CONFIRM_TITLE = 'Before you share';
-const SHARE_CONFIRM_MESSAGE =
-  'You are responsible for what you choose to share. This image may contain personal health information, and once you share it, others may save, forward, or redistribute it. Only continue if you are comfortable sharing it with the people or services you choose.';
+const IMAGE_FILENAME = 'vitality-score.png';
+const SHARE_EMAIL_SUBJECT = `My ${TRADEMARK_NAME}`;
+const SHARE_EMAIL_BODY = `I am sharing my ${TRADEMARK_NAME} report. Please see the attached image.`;
 
 const isUserCancellation = (error: unknown): boolean =>
   error instanceof Error && (error.name === 'AbortError' || error.name === 'NotAllowedError');
 
-async function confirmVitalityShare(): Promise<boolean> {
-  if (Platform.OS === 'web') {
-    if (typeof window?.confirm === 'function') {
-      return window.confirm(`${SHARE_CONFIRM_TITLE}\n\n${SHARE_CONFIRM_MESSAGE}`);
-    }
-    return true;
-  }
+const getNode = (ref: RefObject<View | null>) => ref.current;
 
-  return new Promise((resolve) => {
-    Alert.alert(SHARE_CONFIRM_TITLE, SHARE_CONFIRM_MESSAGE, [
-      {
-        text: 'Cancel',
-        style: 'cancel',
-        onPress: () => resolve(false),
-      },
-      {
-        text: 'Continue Sharing',
-        onPress: () => resolve(true),
-      },
-    ]);
-  });
-}
-
-/**
- * Snapshot an off-screen Vitality Score card to a PNG and hand it to the OS share sheet.
- *
- * Native: capture to a temp file, then `expo-sharing`. Web: capture to a data URI, then the
- * Web Share API when files are supported, otherwise a plain download. User cancellation is
- * swallowed silently; only real failures surface an alert.
- */
-export async function shareVitalityScoreImage(ref: RefObject<View | null>): Promise<void> {
-  const node = ref.current;
+export async function emailVitalityScoreImage(ref: RefObject<View | null>): Promise<void> {
+  const node = getNode(ref);
   if (!node) return;
-  if (!(await confirmVitalityShare())) return;
-
   try {
     if (Platform.OS === 'web') {
       const dataUri = await captureRef(node, { format: 'png', quality: 1, result: 'data-uri' });
-      await shareOnWeb(dataUri);
+      downloadDataUri(dataUri, IMAGE_FILENAME);
+      Alert.alert('Image downloaded', `Attach the downloaded ${IMAGE_FILENAME} to your email.`);
       return;
     }
-
     const uri = await captureRef(node, { format: 'png', quality: 1, result: 'tmpfile' });
-    if (!(await Sharing.isAvailableAsync())) {
-      Alert.alert('Sharing unavailable', 'Sharing is not available on this device.');
+    if (!(await MailComposer.isAvailableAsync())) {
+      Alert.alert('Email unavailable', 'Set up an email account on this device, then try again. Email attachments are not available in the iOS Simulator.');
       return;
     }
-    await Sharing.shareAsync(uri, {
-      mimeType: 'image/png',
-      dialogTitle: SHARE_DIALOG_TITLE,
-      UTI: 'public.png',
-    });
+    await MailComposer.composeAsync({ attachments: [uri], body: SHARE_EMAIL_BODY, subject: SHARE_EMAIL_SUBJECT });
   } catch (error) {
-    if (isUserCancellation(error)) return;
-    console.warn(`Failed to share ${TRADEMARK_NAME} image`, error);
-    Alert.alert(
-      'Could not create image',
-      `Something went wrong creating your ${TRADEMARK_NAME} image. Please try again.`,
-    );
+    handleExportError(error, 'email');
   }
 }
 
-async function shareOnWeb(dataUri: string): Promise<void> {
-  const response = await fetch(dataUri);
-  const blob = await response.blob();
-  const file = new File([blob], SHARE_FILENAME, { type: 'image/png' });
-
-  const nav = navigator as Navigator & {
-    canShare?: (data?: { files?: File[] }) => boolean;
-  };
-
-  if (typeof nav.share === 'function' && nav.canShare?.({ files: [file] })) {
-    try {
-      await nav.share({ files: [file], title: SHARE_DIALOG_TITLE });
+export async function downloadVitalityScoreImage(ref: RefObject<View | null>): Promise<void> {
+  const node = getNode(ref);
+  if (!node) return;
+  try {
+    const result = Platform.OS === 'web' ? 'data-uri' : 'tmpfile';
+    const uri = await captureRef(node, { format: 'png', quality: 1, result });
+    if (Platform.OS === 'web') {
+      downloadDataUri(uri, IMAGE_FILENAME);
       return;
-    } catch (error) {
-      if (isUserCancellation(error)) return;
-      // Fall through to download for any non-cancellation share failure.
     }
+    await shareFile(uri, 'image/png', 'public.png', 'Save or share image');
+  } catch (error) {
+    handleExportError(error, 'image');
   }
-
-  downloadDataUri(dataUri);
 }
 
-function downloadDataUri(dataUri: string): void {
+export async function downloadVitalityScorePdf(ref: RefObject<View | null>): Promise<void> {
+  const node = getNode(ref);
+  if (!node) return;
+  try {
+    const base64 = await captureRef(node, { format: 'png', quality: 1, result: 'base64' });
+    const { uri } = await Print.printToFileAsync({ html: buildPdfHtml(base64) });
+    if (Platform.OS !== 'web') {
+      await shareFile(uri, 'application/pdf', 'com.adobe.pdf', 'Save or share PDF');
+    }
+  } catch (error) {
+    handleExportError(error, 'PDF');
+  }
+}
+
+export const shareVitalityScoreImage = emailVitalityScoreImage;
+
+async function shareFile(uri: string, mimeType: string, UTI: string, dialogTitle: string) {
+  if (!(await Sharing.isAvailableAsync())) {
+    Alert.alert('Saving unavailable', 'Saving or sharing files is not available on this device.');
+    return;
+  }
+  await Sharing.shareAsync(uri, { dialogTitle, mimeType, UTI });
+}
+
+function buildPdfHtml(base64Image: string): string {
+  return `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>@page { margin: 24px; } body { margin: 0; background: #F7F3E8; display: flex; align-items: center; justify-content: center; } img { display: block; width: 100%; height: auto; object-fit: contain; }</style></head><body><img src="data:image/png;base64,${base64Image}" alt="${TRADEMARK_NAME} report" /></body></html>`;
+}
+
+function handleExportError(error: unknown, output: string): void {
+  if (isUserCancellation(error)) return;
+  console.warn(`Failed to create ${TRADEMARK_NAME} ${output}`, error);
+  Alert.alert(`Could not create ${output}`, `Something went wrong creating your ${TRADEMARK_NAME} ${output}. Please try again.`);
+}
+
+function downloadDataUri(dataUri: string, filename: string): void {
   const link = document.createElement('a');
   link.href = dataUri;
-  link.download = SHARE_FILENAME;
+  link.download = filename;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

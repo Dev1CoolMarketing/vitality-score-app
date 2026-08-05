@@ -955,6 +955,7 @@ describe('Tracking Overview redesign', () => {
     expect(getByTestId('vitality-hero-rings')).toBeTruthy();
     expect(getByTestId('vitality-hero-share')).toBeTruthy();
     expect(getByTestId('vitality-hero-page-overview-bars')).toBeTruthy();
+    expect(getByText('V-Number™')).toBeTruthy();
     expect(getAllByText('Sexual Vitality').length).toBeGreaterThan(0);
     expect(getAllByText('Mental Vitality').length).toBeGreaterThan(0);
     expect(getAllByText('Physical Vitality').length).toBeGreaterThan(0);

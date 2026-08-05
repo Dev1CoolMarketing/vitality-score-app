@@ -9,8 +9,10 @@ export type TermsContentBlock = {
   runs: TermsTextRun[];
 };
 
-export const TERMS_AND_SERVICES_LAST_UPDATED = 'March 2026';
-export const TERMS_AND_SERVICES_VERSION = '1.0';
+export const TERMS_AND_SERVICES_LAST_UPDATED = 'August 5, 2026';
+// 1.1 (2026-08-05): added the email/SMS security notice to §4.2. Recorded as
+// termsVersion at sign-up, so existing accounts keep the version they accepted.
+export const TERMS_AND_SERVICES_VERSION = '1.1';
 
 export const TERMS_AND_SERVICES_BLOCKS: TermsContentBlock[] = [
   {
@@ -39,10 +41,12 @@ export const TERMS_AND_SERVICES_BLOCKS: TermsContentBlock[] = [
   {
     style: null,
     isBullet: false,
+    // Built from the constants above so the banner can't drift from the version
+    // recorded at sign-up, the way the previous hardcoded literals did.
     runs: [
-      { text: 'Last Updated: March ' },
-      { text: '2026  |' },
-      { text: '  Version 1.0' },
+      { text: `Last Updated: ${TERMS_AND_SERVICES_LAST_UPDATED}` },
+      { text: '  |' },
+      { text: `  Version ${TERMS_AND_SERVICES_VERSION}` },
     ],
   },
   {
@@ -358,6 +362,13 @@ export const TERMS_AND_SERVICES_BLOCKS: TermsContentBlock[] = [
     isBullet: true,
     runs: [
       { text: 'You assume all risk associated with the electronic transmission and storage of your biometric and personal health data.' },
+    ],
+  },
+  {
+    style: 'ListParagraph',
+    isBullet: true,
+    runs: [
+      { text: 'Email and SMS are not secure channels. While we attempt to send messages securely, they may not remain encrypted in transit and could be intercepted or viewed by a third party. Once a message is delivered, anyone with access to the recipient\'s email account, phone, or device can read it, including any results you choose to send. If you email or export a report from the Service, you select the recipient and accept these risks. This does not waive any rights you have under applicable law, nor our obligation to use reasonable safeguards for information in our possession. See the Privacy Policy for more, including more secure alternatives.' },
     ],
   },
   {

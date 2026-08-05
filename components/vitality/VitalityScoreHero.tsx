@@ -23,9 +23,10 @@ import VitalityOverviewBars, {
 } from "@/components/vitality/VitalityOverviewBars";
 import VitalityRingSummary from "@/components/vitality/VitalityRingSummary";
 import VitalityShareCard from "@/components/vitality/VitalityShareCard";
+import VitalityShareConsentModal from "@/components/vitality/VitalityShareConsentModal";
 import { useAppTheme } from "@/hooks/useAppTheme";
 import { TRADEMARK_NAME, VITALITY_WORD } from "@/lib/branding";
-import { shareVitalityScoreImage } from "@/lib/shareVitalityImage";
+import { downloadVitalityScoreImage, downloadVitalityScorePdf, emailVitalityScoreImage } from "@/lib/shareVitalityImage";
 import {
   energyLabelMap,
   summarizeVitalityCategoryScores,
@@ -132,6 +133,7 @@ export default function VitalityScoreHero({
   const [activePage, setActivePage] = useState(0);
   const pagerRef = useRef<ScrollView>(null);
   const shareCardRef = useRef<View>(null);
+  const [shareConsentVisible, setShareConsentVisible] = useState(false);
 
   const hasScore = score !== null && energyScores !== null;
   const accent = band?.color ?? "#7CC07C";
@@ -213,15 +215,29 @@ export default function VitalityScoreHero({
         }
     : undefined;
   const reassessButton = showCompactVNumberBranding ? (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onStartTracking}
-      style={styles.reassessButton}
-      testID="vitality-hero-reassess"
-    >
-      <RefreshCw color="#F8FAFC" size={19} strokeWidth={2.4} />
-      <Text style={styles.reassessLabel}>Re-Assess</Text>
-    </Pressable>
+    <View style={styles.compactActionRow}>
+      <Pressable
+        accessibilityRole="button"
+        onPress={onStartTracking}
+        style={styles.reassessButton}
+        testID="vitality-hero-reassess"
+      >
+        <RefreshCw color="#F8FAFC" size={19} strokeWidth={2.4} />
+        <Text style={styles.reassessLabel}>Re-Assess</Text>
+      </Pressable>
+      {!onCompactClose ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Share your ${TRADEMARK_NAME}`}
+          onPress={() => setShareConsentVisible(true)}
+          style={styles.reassessButton}
+          testID="vitality-hero-share"
+        >
+          <Share2 color="#F8FAFC" size={19} strokeWidth={2.4} />
+          <Text style={styles.reassessLabel}>Share</Text>
+        </Pressable>
+      ) : null}
+    </View>
   ) : null;
 
   const pageCount = hasScore
@@ -379,7 +395,7 @@ export default function VitalityScoreHero({
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={`Share your ${TRADEMARK_NAME}`}
-                        onPress={() => shareVitalityScoreImage(shareCardRef)}
+                        onPress={() => setShareConsentVisible(true)}
                         hitSlop={8}
                         style={styles.shareButtonInline}
                         testID="vitality-hero-share"
@@ -406,23 +422,14 @@ export default function VitalityScoreHero({
                         <X color={compactForeground} size={16} strokeWidth={2.4} />
                       </Pressable>
                     ) : (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Share your ${TRADEMARK_NAME}`}
-                        onPress={() => shareVitalityScoreImage(shareCardRef)}
-                        hitSlop={8}
-                        style={styles.shareButtonInline}
-                        testID="vitality-hero-share"
-                      >
-                        <Share2 color={compactForeground} size={16} strokeWidth={2.4} />
-                      </Pressable>
+                      <View style={styles.compactMetaSpacer} />
                     )}
                   </View>
                 ) : (
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`Share your ${TRADEMARK_NAME}`}
-                    onPress={() => shareVitalityScoreImage(shareCardRef)}
+                    onPress={() => setShareConsentVisible(true)}
                     hitSlop={8}
                     style={styles.shareButton}
                     testID="vitality-hero-share"
@@ -524,6 +531,7 @@ export default function VitalityScoreHero({
                     animated
                     categories={categories}
                     score={score}
+                    scoreLabel="V-Number™"
                     scorePosition="bottom"
                     trackTone="dark"
                     testIDPrefix="vitality-hero-overview"
@@ -840,6 +848,13 @@ export default function VitalityScoreHero({
           </View>
         </>
       )}
+      <VitalityShareConsentModal
+        onCancel={() => setShareConsentVisible(false)}
+        onDownloadImage={() => { setShareConsentVisible(false); void downloadVitalityScoreImage(shareCardRef); }}
+        onDownloadPdf={() => { setShareConsentVisible(false); void downloadVitalityScorePdf(shareCardRef); }}
+        onEmail={() => { setShareConsentVisible(false); void emailVitalityScoreImage(shareCardRef); }}
+        visible={shareConsentVisible}
+      />
     </View>
   );
 }
@@ -993,6 +1008,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   reassessButton: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -1003,6 +1019,13 @@ const styles = StyleSheet.create({
     borderColor: "rgba(124, 192, 124, 0.28)",
     backgroundColor: "rgba(12, 22, 12, 0.9)",
     paddingHorizontal: 24,
+  },
+  compactActionRow: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
   },
   reassessLabel: {
     color: "#F8FAFC",

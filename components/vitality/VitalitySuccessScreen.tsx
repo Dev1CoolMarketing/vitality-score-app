@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Share2, X } from 'lucide-react-native';
@@ -12,7 +12,8 @@ import { useAppTheme } from '@/hooks/useAppTheme';
 import { TRADEMARK_NAME } from '@/lib/branding';
 import VitalityRingSummary from '@/components/vitality/VitalityRingSummary';
 import VitalityShareCard from '@/components/vitality/VitalityShareCard';
-import { shareVitalityScoreImage } from '@/lib/shareVitalityImage';
+import VitalityShareConsentModal from '@/components/vitality/VitalityShareConsentModal';
+import { downloadVitalityScoreImage, downloadVitalityScorePdf, emailVitalityScoreImage } from '@/lib/shareVitalityImage';
 import type {
   EnergyScores,
   VitalityBand,
@@ -53,11 +54,11 @@ export default function VitalitySuccessScreen({
   savedAtLabel,
   score,
 }: VitalitySuccessScreenProps) {
-  const { palette: themePalette, resolvedTheme } = useAppTheme();
+  const { palette, resolvedTheme } = useAppTheme();
   // Render-time sync: see the module bindings at the end of the file.
-  palette = themePalette;
   styles = themedStyles[resolvedTheme];
   const shareCardRef = useRef<View>(null);
+  const [shareConsentVisible, setShareConsentVisible] = useState(false);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
@@ -77,17 +78,7 @@ export default function VitalitySuccessScreen({
 
         <View style={styles.content}>
           <View style={styles.titleBlock}>
-            <Text style={styles.headerTitle}>{`Your ${TRADEMARK_NAME}™`}</Text>
-            <Pressable
-              accessibilityLabel={`Share your ${TRADEMARK_NAME}`}
-              accessibilityRole="button"
-              hitSlop={8}
-              onPress={() => shareVitalityScoreImage(shareCardRef)}
-              style={styles.inlineShareButton}
-              testID="vitality-success-share"
-            >
-              <Share2 color="#0F172A" size={16} strokeWidth={2.4} />
-            </Pressable>
+            <Text style={styles.headerTitle}>Your V-Number™</Text>
           </View>
 
           <VitalityRingSummary
@@ -136,6 +127,16 @@ export default function VitalitySuccessScreen({
 
         <View style={styles.actions}>
           <Pressable
+            accessibilityLabel={`Share your ${TRADEMARK_NAME}`}
+            accessibilityRole="button"
+            onPress={() => setShareConsentVisible(true)}
+            style={styles.shareButton}
+            testID="vitality-success-share"
+          >
+            <Share2 color={palette.accent} size={18} strokeWidth={2.5} />
+            <Text style={styles.shareButtonLabel}>Share</Text>
+          </Pressable>
+          <Pressable
             accessibilityLabel={`Close ${TRADEMARK_NAME}`}
             accessibilityRole="button"
             onPress={onClose}
@@ -156,6 +157,13 @@ export default function VitalitySuccessScreen({
           score={score}
         />
       </View>
+      <VitalityShareConsentModal
+        onCancel={() => setShareConsentVisible(false)}
+        onDownloadImage={() => { setShareConsentVisible(false); void downloadVitalityScoreImage(shareCardRef); }}
+        onDownloadPdf={() => { setShareConsentVisible(false); void downloadVitalityScorePdf(shareCardRef); }}
+        onEmail={() => { setShareConsentVisible(false); void emailVitalityScoreImage(shareCardRef); }}
+        visible={shareConsentVisible}
+      />
     </SafeAreaView>
   );
 }
@@ -180,8 +188,9 @@ const createStyles = (palette: AppPalette) =>
   },
   headerTitle: {
     color: palette.text,
-    fontSize: 18,
+    fontSize: 24,
     fontWeight: '900',
+    lineHeight: 29,
     textAlign: 'center',
   },
   titleBlock: {
@@ -198,16 +207,6 @@ const createStyles = (palette: AppPalette) =>
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
-  },
-  inlineShareButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: palette.border,
-    backgroundColor: palette.surfaceInset,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   content: {
     flex: 1,
@@ -231,9 +230,30 @@ const createStyles = (palette: AppPalette) =>
   },
   actions: {
     width: '100%',
+    flexDirection: 'row',
+    gap: 12,
     paddingTop: 12,
   },
+  shareButton: {
+    flex: 1,
+    minHeight: 52,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: palette.accent,
+    backgroundColor: palette.selectionTint,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 18,
+  },
+  shareButtonLabel: {
+    color: palette.accent,
+    fontSize: 16,
+    fontWeight: '800',
+  },
   closeButton: {
+    flex: 1,
     minHeight: 52,
     borderRadius: 999,
     alignItems: 'center',
@@ -259,8 +279,5 @@ const themedStyles = {
 } as const;
 
 // Module-private helpers render only beneath the default export, which
-// subscribes to the theme and syncs these bindings at render time.
-// eslint-disable-next-line prefer-const
-let palette: AppPalette = darkPalette;
-// eslint-disable-next-line prefer-const
+// subscribes to the theme and syncs this binding at render time.
 let styles = themedStyles.dark;
