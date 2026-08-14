@@ -11,17 +11,22 @@ import {
   View,
 } from 'react-native';
 import { Link, Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Eye, EyeOff } from 'lucide-react-native';
 import { useAuth } from '@/hooks/useAuth';
 import { resolveReturnTo } from '@/lib/returnTo';
 import { CustomerProfileRequiredError } from '@/providers/AuthProvider';
-import { TRADEMARK_NAME } from '@/lib/branding';
+import { TRADEMARK_NAME, VITALITY_WORD } from '@/lib/branding';
 
 export default function LoginScreen() {
   const router = useRouter();
   const { status, user, login } = useAuth();
   const params = useLocalSearchParams<{ returnTo?: string }>();
+  // Sign-up-first: new visitors see the create-account welcome view; existing
+  // users tap "Sign In" to reveal the credentials form.
+  const [mode, setMode] = useState<'welcome' | 'signin'>('welcome');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const trimmedEmail = email.trim().toLowerCase();
@@ -105,13 +110,49 @@ export default function LoginScreen() {
             <Text style={styles.closeLink}>×</Text>
           </Pressable>
         </View>
+        <View style={styles.centerWrap}>
+        {mode === 'welcome' ? (
+          <View style={styles.cardShell}>
+            <View style={styles.headingBlock}>
+              <Text style={styles.kicker}>{TRADEMARK_NAME}</Text>
+              <Text style={styles.title}>{`First ${VITALITY_WORD} Score?`}</Text>
+            </View>
+
+            <View style={[styles.card, styles.welcomeCard]}>
+              <Link href="/(auth)/register" asChild>
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.primaryButton}
+                  testID="login-welcome-register"
+                >
+                  <Text style={styles.primaryButtonLabel}>{`Create a ${TRADEMARK_NAME} account`}</Text>
+                </Pressable>
+              </Link>
+
+              <View style={styles.dividerRow}>
+                <View style={styles.dividerLine} />
+                <Text style={styles.dividerLabel}>OR</Text>
+                <View style={styles.dividerLine} />
+              </View>
+
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setMode('signin')}
+                style={styles.secondaryButton}
+                testID="login-welcome-signin"
+              >
+                <Text style={styles.secondaryButtonLabel}>Sign In</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : (
         <View style={styles.cardShell}>
           <View style={styles.headingBlock}>
             <Text style={styles.kicker}>{TRADEMARK_NAME}</Text>
             <Text style={styles.title}>{title}</Text>
-            <Text style={styles.subtitle}>
-              {status === 'loading' ? 'Checking your session…' : 'Enter your credentials to continue.'}
-            </Text>
+            {status === 'loading' ? (
+              <Text style={styles.subtitle}>Checking your session…</Text>
+            ) : null}
           </View>
 
           <View style={styles.card}>
@@ -131,22 +172,38 @@ export default function LoginScreen() {
 
             <View style={styles.fieldBlock}>
               <Text style={styles.label}>Password</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="••••••••"
-                placeholderTextColor="#5F695C"
-                autoCapitalize="none"
-                secureTextEntry
-                value={password}
-                onChangeText={setPassword}
-                textContentType="password"
-              />
+              <View style={styles.passwordInputRow}>
+                <TextInput
+                  style={styles.passwordInput}
+                  placeholder="••••••••"
+                  placeholderTextColor="#5F695C"
+                  autoCapitalize="none"
+                  secureTextEntry={!passwordVisible}
+                  value={password}
+                  onChangeText={setPassword}
+                  textContentType="password"
+                />
+                <Pressable
+                  testID="login-password-toggle"
+                  accessibilityRole="button"
+                  accessibilityLabel={passwordVisible ? 'Hide password' : 'Show password'}
+                  hitSlop={8}
+                  onPress={() => setPasswordVisible((current) => !current)}
+                  style={styles.passwordToggle}
+                >
+                  {passwordVisible ? (
+                    <EyeOff size={20} color="#5F695C" />
+                  ) : (
+                    <Eye size={20} color="#5F695C" />
+                  )}
+                </Pressable>
+              </View>
               <View style={styles.helperStack}>
                 <Link href="/(auth)/forgot">
                   <Text style={styles.helperLink}>Forgot password?</Text>
                 </Link>
                 <Link href={resendHref}>
-                  <Text style={styles.helperLink}>Need a new verification email?</Text>
+                  <Text style={styles.helperLink}>Resend verification email</Text>
                 </Link>
               </View>
             </View>
@@ -169,12 +226,15 @@ export default function LoginScreen() {
             </Pressable>
           </View>
 
-          <View style={styles.footerRow}>
-            <Text style={styles.footerText}>Need an account?</Text>
-            <Link href="/(auth)/register">
-              <Text style={styles.footerLink}>Request access</Text>
+          <View style={styles.footerStack}>
+            <Link href="/(auth)/register" asChild>
+              <Pressable accessibilityRole="button" style={styles.secondaryButton}>
+                <Text style={styles.secondaryButtonLabel}>Create an account</Text>
+              </Pressable>
             </Link>
           </View>
+        </View>
+        )}
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -210,6 +270,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 28,
     lineHeight: 28,
+  },
+  centerWrap: {
+    flex: 1,
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cardShell: {
     width: '100%',
@@ -271,6 +337,27 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     fontSize: 16,
     color: '#0F140E',
+  },
+  passwordInputRow: {
+    width: '100%',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#C9C2B1',
+    backgroundColor: '#fff',
+    paddingLeft: 16,
+    paddingRight: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  passwordInput: {
+    flex: 1,
+    paddingVertical: 12,
+    fontSize: 16,
+    color: '#0F140E',
+  },
+  passwordToggle: {
+    paddingVertical: 8,
+    paddingLeft: 12,
   },
   helperStack: {
     alignItems: 'flex-start',
@@ -337,19 +424,30 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 16,
   },
-  footerRow: {
+  welcomeCard: {
+    paddingHorizontal: 28,
+    paddingVertical: 32,
+    gap: 18,
+  },
+  dividerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
+    gap: 12,
+    paddingVertical: 2,
   },
-  footerText: {
-    fontSize: 16,
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: '#C9C2B1',
+  },
+  dividerLabel: {
+    fontSize: 13,
+    fontWeight: '800',
+    letterSpacing: 1,
     color: '#5F695C',
   },
-  footerLink: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#3C6B3C',
+  footerStack: {
+    gap: 10,
+    alignItems: 'center',
   },
 });

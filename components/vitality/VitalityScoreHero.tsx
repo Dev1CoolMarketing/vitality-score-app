@@ -842,7 +842,7 @@ export default function VitalityScoreHero({
               >
                 {authenticated
                   ? "Start Tracking Now"
-                  : `Get your ${TRADEMARK_NAME}™`}
+                  : "Get your V-Number™"}
               </Text>
             </Pressable>
           </View>

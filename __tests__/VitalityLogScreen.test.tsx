@@ -226,6 +226,44 @@ describe('VitalityLogScreen', () => {
     );
   });
 
+  it('starts a re-assessment with an unfilled bar and glows the current step', () => {
+    const props = createProps();
+    const previousScores = vitalityMetricOrder.reduce(
+      (scores, metricId) => ({ ...scores, [metricId]: 5 }),
+      buildEmptyEnergyScores(),
+    );
+    const screen = render(
+      <VitalityLogScreen {...props} initialValues={previousScores} />,
+    );
+
+    // Pre-filled from the previous assessment, but not yet reviewed this time.
+    const upcomingStyle = StyleSheet.flatten(
+      screen.getByTestId('vitality-progress-1').props.style,
+    );
+    expect(upcomingStyle.backgroundColor).toBe(vitalityCategories[0]?.accentTint);
+
+    // The step you're on stays filled and carries the glow.
+    const activeStyle = StyleSheet.flatten(
+      screen.getByTestId('vitality-progress-0').props.style,
+    );
+    expect(activeStyle.backgroundColor).toBe(vitalityCategories[0]?.accentColor);
+    expect(activeStyle.shadowColor).toBe('#7CC07C');
+
+    // Advancing past a kept value fills the step behind you and moves the glow.
+    fireEvent.press(screen.getByTestId('vitality-next'));
+
+    const reviewedStyle = StyleSheet.flatten(
+      screen.getByTestId('vitality-progress-0').props.style,
+    );
+    const nextActiveStyle = StyleSheet.flatten(
+      screen.getByTestId('vitality-progress-1').props.style,
+    );
+
+    expect(reviewedStyle.backgroundColor).toBe(vitalityCategories[0]?.accentColor);
+    expect(reviewedStyle.shadowColor).toBeUndefined();
+    expect(nextActiveStyle.shadowColor).toBe('#7CC07C');
+  });
+
   it('opens optional tracking options and toggles a preference', () => {
     const props = createProps();
     const screen = render(<VitalityLogScreen {...props} />);

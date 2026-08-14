@@ -8,6 +8,10 @@ const rawTshotsWebUrl = process.env.EXPO_PUBLIC_TSHOTS_WEB_URL ?? BRAND_SITE_URL
 const rawTshotsAppStoreUrl =
   process.env.EXPO_PUBLIC_TSHOTS_APP_STORE_URL ??
   'https://apps.apple.com/us/app/vitality-score/id6774288154';
+// No Play listing yet for either variant. Left empty on purpose: the Android
+// update check treats an empty value as "not published" and skips entirely.
+// Set EXPO_PUBLIC_TSHOTS_PLAY_STORE_URL per build profile once one exists.
+const rawTshotsPlayStoreUrl = process.env.EXPO_PUBLIC_TSHOTS_PLAY_STORE_URL ?? '';
 const rawSupabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
 const rawSupabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
 
@@ -27,6 +31,7 @@ export const PROVIDER_PORTAL_URL =
     : normalizeProviderPortalUrl(rawProviderPortalUrl);
 export const TSHOTS_WEB_URL = normalizeUrl(rawTshotsWebUrl);
 export const TSHOTS_APP_STORE_URL = normalizeUrl(rawTshotsAppStoreUrl);
+export const TSHOTS_PLAY_STORE_URL = normalizeUrl(rawTshotsPlayStoreUrl);
 export const SUPABASE_URL = rawSupabaseUrl.replace(/\/$/, '');
 export const SUPABASE_ANON_KEY = rawSupabaseAnonKey;
 
@@ -74,5 +79,6 @@ export function getRuntimeConfigSnapshot() {
     hasCmsUrl: Boolean(process.env.EXPO_PUBLIC_CMS_URL),
     hasMapboxToken: Boolean(process.env.EXPO_PUBLIC_MAPBOX_TOKEN),
     hasTshotsAppStoreUrl: Boolean(process.env.EXPO_PUBLIC_TSHOTS_APP_STORE_URL),
+    hasTshotsPlayStoreUrl: Boolean(process.env.EXPO_PUBLIC_TSHOTS_PLAY_STORE_URL),
   };
 }

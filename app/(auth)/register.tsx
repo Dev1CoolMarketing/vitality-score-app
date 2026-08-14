@@ -174,6 +174,9 @@ export default function RegisterScreen() {
                 onChangeText={handleEmailChange}
                 textContentType="emailAddress"
               />
+              <Text style={styles.fieldHint}>
+                For your privacy, use an email that doesn’t include your real name.
+              </Text>
             </View>
 
             <View style={styles.fieldBlock}>
@@ -430,6 +433,11 @@ const styles = StyleSheet.create({
     color: '#3C6B3C',
     fontSize: 14,
     fontWeight: '700',
+  },
+  fieldHint: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#5F695C',
   },
   termsToggle: {
     alignItems: 'flex-start',

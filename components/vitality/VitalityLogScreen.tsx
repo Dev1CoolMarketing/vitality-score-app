@@ -73,6 +73,13 @@ const SECTION_LEGEND = vitalityCategories.map((category) => ({
 
 const OPTIONAL_TRACKING_INDEX = VITALITY_QUESTION_STEPS.length;
 
+/**
+ * Marks the step you're on in the progress bar. Brighter than every category
+ * accent (#2E5530 / #447744 / #9DB87C) so the halo stays legible against the
+ * fill it sits on.
+ */
+const ACTIVE_STEP_GLOW = '#7CC07C';
+
 const parseSliderValue = (value: string, min: number, max: number) => {
   const trimmed = value.trim();
   if (!trimmed) return null;
@@ -142,6 +149,21 @@ export default function VitalityLogScreen({
     trackingErrors ?? {},
   );
   const [hasAdjustedAnyMetric, setHasAdjustedAnyMetric] = useState(false);
+  // Progress is tracked per session rather than from `values`, so a re-assessment
+  // starts with an empty bar even though every slider is pre-filled with the
+  // previous score. A step counts once you adjust it or advance past it.
+  const [completedSteps, setCompletedSteps] = useState<ReadonlySet<number>>(
+    () => new Set<number>(),
+  );
+
+  const markStepComplete = useCallback((index: number) => {
+    setCompletedSteps((current) => {
+      if (index < 0 || current.has(index)) return current;
+      const next = new Set(current);
+      next.add(index);
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: true });
@@ -192,8 +214,11 @@ export default function VitalityLogScreen({
       setHasAdjustedAnyMetric(true);
       setValues((current) => ({ ...current, [metricId]: nextValue }));
       setDraftErrors((current) => ({ ...current, vitalityRequired: undefined }));
+      markStepComplete(
+        VITALITY_QUESTION_STEPS.findIndex((step) => step.metricId === metricId),
+      );
     },
-    [],
+    [markStepComplete],
   );
 
   const handleSave = useCallback(() => {
@@ -234,10 +259,11 @@ export default function VitalityLogScreen({
   }, []);
 
   const handleNextStep = useCallback(() => {
-    setActiveStepIndex((current) =>
-      Math.min(OPTIONAL_TRACKING_INDEX, current + 1),
-    );
-  }, []);
+    // Advancing is gated on the metric being rated, so leaving a pre-filled
+    // value untouched still counts as reviewing that step.
+    markStepComplete(activeStepIndex);
+    setActiveStepIndex(Math.min(OPTIONAL_TRACKING_INDEX, activeStepIndex + 1));
+  }, [activeStepIndex, markStepComplete]);
 
   return (
     <View style={[styles.screen, style]}>
@@ -283,20 +309,29 @@ export default function VitalityLogScreen({
               <View style={styles.progressRow}>
                 {VITALITY_QUESTION_STEPS.map((step, index) => {
                   const active = index === activeStepIndex;
-                  const answered = values[step.metricId] !== null;
+                  const completed = completedSteps.has(index);
 
                   return (
                     <Pressable
                       key={`progress-${step.metricId}`}
                       accessibilityRole="button"
-                      accessibilityLabel={`Go to question ${index + 1}`}
-                      hitSlop={{ top: 14, bottom: 14 }}
+                      accessibilityState={{ selected: active }}
+                      accessibilityLabel={`Question ${index + 1} of ${
+                        VITALITY_QUESTION_STEPS.length
+                      }${
+                        active
+                          ? ', current step'
+                          : completed
+                            ? ', answered'
+                            : ', not answered yet'
+                      }`}
+                      hitSlop={{ top: 18, bottom: 18 }}
                       onPress={() => setActiveStepIndex(index)}
                       style={[
                         styles.progressSegment,
                         {
                           backgroundColor:
-                            answered || active
+                            completed || active
                               ? step.category.accentColor
                               : step.category.accentTint,
                         },
@@ -521,6 +556,9 @@ const createStyles = (palette: AppPalette) =>
       fontWeight: '800',
     },
     progressRow: {
+      // Centered so the taller active segment grows about its own axis instead
+      // of hanging the shorter ones off the top edge.
+      alignItems: 'center',
       flexDirection: 'row',
       gap: 7,
       alignSelf: 'stretch',
@@ -531,8 +569,17 @@ const createStyles = (palette: AppPalette) =>
       height: 7,
       borderRadius: 999,
     },
+    // The glow carries this on iOS/web; the ring and the extra height carry it on
+    // Android, where a coloured shadow on a 7pt pill is barely perceptible.
     progressSegmentActive: {
-      transform: [{ scaleY: 1.15 }],
+      height: 11,
+      borderWidth: 2,
+      borderColor: ACTIVE_STEP_GLOW,
+      shadowColor: ACTIVE_STEP_GLOW,
+      shadowOffset: { width: 0, height: 0 },
+      shadowOpacity: 0.9,
+      shadowRadius: 6,
+      elevation: 6,
     },
     bodyText: {
       color: palette.textMuted,

@@ -4,6 +4,9 @@ import * as SecureStore from 'expo-secure-store';
 const TRACE_KEY = 'tmaps.startup.trace';
 const MAX_TRACE_ENTRIES = 50;
 const MAX_DETAIL_LENGTH = 2000;
+// SecureStore rejects values over ~2KB. Exceeding it fails the whole write and
+// loses every trace, so the payload is trimmed to fit before persisting.
+const MAX_SECURE_STORE_BYTES = 1900;
 
 type StartupTraceEntry = {
   at: string;
@@ -17,6 +20,15 @@ let unhandledRejectionListenerInstalled = false;
 
 function truncate(value: string, maxLength = MAX_DETAIL_LENGTH) {
   return value.length > maxLength ? `${value.slice(0, maxLength)}…` : value;
+}
+
+function utf8ByteLength(value: string) {
+  let bytes = 0;
+  for (const character of value) {
+    const codePoint = character.codePointAt(0) ?? 0;
+    bytes += codePoint <= 0x7f ? 1 : codePoint <= 0x7ff ? 2 : codePoint <= 0xffff ? 3 : 4;
+  }
+  return bytes;
 }
 
 function normalizeValue(value: unknown): unknown {
@@ -87,7 +99,17 @@ async function readStoredEntries() {
 
 async function persistEntries(entries: StartupTraceEntry[]) {
   try {
-    const payload = JSON.stringify(entries.slice(-MAX_TRACE_ENTRIES));
+    // Keep the newest entries that fit the byte budget, oldest dropped first.
+    const retained: StartupTraceEntry[] = [];
+    for (const entry of entries.slice(-MAX_TRACE_ENTRIES).reverse()) {
+      const candidate = [entry, ...retained];
+      if (utf8ByteLength(JSON.stringify(candidate)) > MAX_SECURE_STORE_BYTES) {
+        continue;
+      }
+      retained.unshift(entry);
+    }
+    const payload = JSON.stringify(retained);
+    cachedEntries = retained;
     if (Platform.OS === 'web') {
       if (typeof window !== 'undefined' && window.localStorage) {
         window.localStorage.setItem(TRACE_KEY, payload);

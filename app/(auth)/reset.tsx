@@ -1,5 +1,5 @@
 import { useLocalSearchParams, Link } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -34,6 +34,7 @@ function resolveResetErrorMessage(error: unknown): string {
 export default function ResetPasswordScreen() {
   const params = useLocalSearchParams<{
     token?: string;
+    token_hash?: string;
     access_token?: string;
     refresh_token?: string;
     error?: string;
@@ -55,8 +56,14 @@ export default function ResetPasswordScreen() {
   );
   const [accessToken, setAccessToken] = useState(initialAccessToken);
   const [refreshToken, setRefreshToken] = useState(initialRefreshToken);
+  const [tokenHash, setTokenHash] = useState(
+    typeof params.token_hash === 'string' ? params.token_hash : '',
+  );
   const [linkErrorCode, setLinkErrorCode] = useState<string>('');
   const [linkErrorDescription, setLinkErrorDescription] = useState<string>('');
+  const [recoverySessionReady, setRecoverySessionReady] = useState(false);
+  const [verifyingLink, setVerifyingLink] = useState(false);
+  const verifyAttemptedRef = useRef(false);
   const url = Linking.useURL();
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -78,6 +85,7 @@ export default function ResetPasswordScreen() {
     const hashParams = new URLSearchParams(hash);
     const accessFromUrl = hashParams.get('access_token') ?? '';
     const refreshFromUrl = hashParams.get('refresh_token') ?? '';
+    const tokenHashFromUrl = hashParams.get('token_hash') ?? '';
     const errorCode = hashParams.get('error_code') ?? '';
     const errorDescription = hashParams.get('error_description') ?? '';
     if (accessFromUrl) {
@@ -85,6 +93,9 @@ export default function ResetPasswordScreen() {
     }
     if (refreshFromUrl) {
       setRefreshToken(refreshFromUrl);
+    }
+    if (tokenHashFromUrl) {
+      setTokenHash(tokenHashFromUrl);
     }
     if (errorCode) {
       setLinkErrorCode(errorCode);
@@ -94,21 +105,71 @@ export default function ResetPasswordScreen() {
     }
   }, [url]);
 
+  // Recovery via token_hash + verifyOtp establishes the session without a PKCE
+  // code verifier, so it works on any device/browser (and when the email link is
+  // opened on the web fallback rather than deep-linking into the app). The
+  // send-email hook issues recovery links in exactly this shape.
+  useEffect(() => {
+    const hash = tokenHash.trim();
+    if (!hash || verifyAttemptedRef.current) {
+      return;
+    }
+    // The token is single-use, so this must fire exactly once even though the
+    // effect re-runs when the deep-link URL resolves.
+    verifyAttemptedRef.current = true;
+    let cancelled = false;
+    (async () => {
+      setVerifyingLink(true);
+      try {
+        const supabase = getSupabaseClient();
+        if (!supabase) {
+          recordStartupTrace('reset_password_missing_supabase', {
+            reason: getSupabaseInitErrorMessage(),
+          });
+          throw new Error(getSupabaseUserFacingErrorMessage());
+        }
+        const { error: verifyError } = await supabase.auth.verifyOtp({
+          type: 'recovery',
+          token_hash: hash,
+        });
+        if (verifyError) {
+          throw verifyError;
+        }
+        if (!cancelled) {
+          setRecoverySessionReady(true);
+        }
+      } catch {
+        if (!cancelled) {
+          // Surface as an expired link so the UI offers a fresh reset.
+          setLinkErrorCode('otp_expired');
+        }
+      } finally {
+        if (!cancelled) {
+          setVerifyingLink(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [tokenHash]);
+
   const tokensValid = accessToken.trim().length > 0 && refreshToken.trim().length > 0;
-  const hasUrlTokens = tokensValid;
+  const hasRecoveryAccess = recoverySessionReady || tokensValid;
   const isExpired =
     (linkErrorCode || params.error_code || '').toLowerCase() === 'otp_expired' ||
     ((linkErrorDescription || params.error_description || '').toLowerCase().includes('expired'));
   const passwordValid = password.length >= 8;
   const passwordsMatch = password && password === confirmPassword;
-  const disabled = loading || isExpired || !tokensValid || !passwordValid || !passwordsMatch;
+  const disabled =
+    loading || verifyingLink || isExpired || !hasRecoveryAccess || !passwordValid || !passwordsMatch;
 
   const handleSubmit = async () => {
     if (isExpired) {
       setError('Reset link has expired. Please request a new one.');
       return;
     }
-    if (!tokensValid) {
+    if (!hasRecoveryAccess) {
       setError('Reset link has expired. Please request a new one.');
       return;
     }
@@ -131,12 +192,16 @@ export default function ResetPasswordScreen() {
         });
         throw new Error(getSupabaseUserFacingErrorMessage());
       }
-      const { error: sessionError } = await supabase.auth.setSession({
-        access_token: accessToken.trim(),
-        refresh_token: refreshToken.trim(),
-      });
-      if (sessionError) {
-        throw sessionError;
+      // token_hash links already established the recovery session via verifyOtp;
+      // only the implicit access_token/refresh_token links need setSession here.
+      if (!recoverySessionReady) {
+        const { error: sessionError } = await supabase.auth.setSession({
+          access_token: accessToken.trim(),
+          refresh_token: refreshToken.trim(),
+        });
+        if (sessionError) {
+          throw sessionError;
+        }
       }
       const { error: updateError } = await supabase.auth.updateUser({
         password,
@@ -173,7 +238,12 @@ export default function ResetPasswordScreen() {
           </View>
 
           <View style={styles.card}>
-            {isExpired ? (
+            {verifyingLink ? (
+              <View style={styles.fieldBlock}>
+                <ActivityIndicator color="#3C6B3C" />
+                <Text style={styles.subtitle}>Verifying your reset link…</Text>
+              </View>
+            ) : isExpired || !hasRecoveryAccess ? (
               <View style={styles.fieldBlock}>
                 <Text style={styles.errorText}>
                   Reset link has expired. Please request a new one.
@@ -182,18 +252,7 @@ export default function ResetPasswordScreen() {
                   <Text style={styles.footerLink}>Request new reset link</Text>
                 </Link>
               </View>
-            ) : !hasUrlTokens ? (
-              <View style={styles.fieldBlock}>
-                <Text style={styles.errorText}>
-                  Reset link has expired. Please request a new one.
-                </Text>
-                <Link href="/(auth)/forgot">
-                  <Text style={styles.footerLink}>Request new reset link</Text>
-                </Link>
-              </View>
-            ) : null}
-
-            {!isExpired ? (
+            ) : (
               <>
                 <View style={styles.fieldBlock}>
                   <Text style={styles.label}>New password</Text>
@@ -226,25 +285,23 @@ export default function ResetPasswordScreen() {
                     <Text style={styles.errorText}>Passwords must match.</Text>
                   ) : null}
                 </View>
+
+                {error ? <Text style={styles.errorText}>{error}</Text> : null}
+                {success ? <Text style={styles.successText}>{success}</Text> : null}
+
+                <Pressable
+                  disabled={disabled}
+                  onPress={handleSubmit}
+                  style={[styles.primaryButton, disabled && styles.primaryButtonDisabled]}
+                >
+                  {loading ? (
+                    <ActivityIndicator color="#fff" />
+                  ) : (
+                    <Text style={styles.primaryButtonLabel}>Update password</Text>
+                  )}
+                </Pressable>
               </>
-            ) : null}
-
-            {error ? <Text style={styles.errorText}>{error}</Text> : null}
-            {success ? <Text style={styles.successText}>{success}</Text> : null}
-
-            {!isExpired ? (
-              <Pressable
-                disabled={disabled}
-                onPress={handleSubmit}
-                style={[styles.primaryButton, disabled && styles.primaryButtonDisabled]}
-              >
-                {loading ? (
-                  <ActivityIndicator color="#fff" />
-                ) : (
-                  <Text style={styles.primaryButtonLabel}>Update password</Text>
-                )}
-              </Pressable>
-            ) : null}
+            )}
           </View>
 
           <View style={styles.footerRow}>

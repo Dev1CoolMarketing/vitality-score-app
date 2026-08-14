@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Text, TextInput, Animated, View, Platform } from 'react-native';
 import { AppErrorBoundary } from '@/components/AppErrorBoundary';
+import { AppUpdateController } from '@/components/AppUpdateController';
 import { PushNotificationsController } from '@/components/PushNotificationsController';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { AuthProvider } from '@/providers/AuthProvider';
@@ -128,6 +129,7 @@ function RootLayoutContent({
                       <Stack.Screen name="get-app" options={{ headerShown: false }} />
                       <Stack.Screen name="+not-found" />
                     </Stack>
+                    <AppUpdateController enabled={!bootVisible} />
                     <PushNotificationsController />
                     <StatusBar style={resolvedTheme === 'dark' ? 'light' : 'dark'} />
                     {bootVisible ? (

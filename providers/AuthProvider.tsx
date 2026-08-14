@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import type { Session } from '@supabase/supabase-js';
 import type { AuthUser, LoginRequest, RegisterCustomerRequest } from '@tshots/shared/auth';
 import { authApi } from '@/lib/api/auth';
@@ -60,6 +60,16 @@ const unauthenticatedState: AuthState = {
   refreshToken: null,
 };
 
+const initialAuthState: AuthState = {
+  ...unauthenticatedState,
+  status: 'loading',
+};
+
+const DEFAULT_NATIVE_ACCESS_TOKEN_TTL_MS = 60 * 60 * 1000;
+const DEFAULT_NATIVE_REFRESH_TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 30;
+const ACCESS_TOKEN_REFRESH_BUFFER_MS = 2 * 60 * 1000;
+const BOOTSTRAP_REFRESH_BUFFER_MS = 30 * 1000;
+
 export const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export class CustomerProfileRequiredError extends Error {
@@ -70,12 +80,68 @@ export class CustomerProfileRequiredError extends Error {
   }
 }
 
+function getNativeAccessTokenExpiresAt(session: Session) {
+  return session.expires_at ? session.expires_at * 1000 : Date.now() + DEFAULT_NATIVE_ACCESS_TOKEN_TTL_MS;
+}
+
+function createStoredTokens(session: Session, profile: AuthUser): StoredTokens {
+  const accessTokenExpiresAt = getNativeAccessTokenExpiresAt(session);
+  return {
+    accessToken: session.access_token,
+    refreshToken: session.refresh_token ?? '',
+    accessTokenExpiresAt,
+    refreshTokenExpiresAt: accessTokenExpiresAt + DEFAULT_NATIVE_REFRESH_TOKEN_TTL_MS,
+    user: profile,
+  };
+}
+
+function createAuthenticatedState(stored: StoredTokens): AuthState {
+  if (!stored.user) {
+    throw new Error('Stored native session is missing a user snapshot');
+  }
+  return {
+    status: 'authenticated',
+    user: stored.user,
+    accessToken: stored.accessToken,
+    refreshToken: stored.refreshToken,
+    accessTokenExpiresAt: stored.accessTokenExpiresAt,
+    refreshTokenExpiresAt: stored.refreshTokenExpiresAt,
+  };
+}
+
+function getErrorStatus(error: unknown): number | undefined {
+  if (!error || typeof error !== 'object' || !('status' in error)) {
+    return undefined;
+  }
+  const status = (error as { status?: unknown }).status;
+  return typeof status === 'number' ? status : undefined;
+}
+
+function hasInvalidAuthStatus(error: unknown) {
+  const status = getErrorStatus(error);
+  return status === 400 || status === 401 || status === 403;
+}
+
+function isAccessTokenNearExpiry(expiresAt?: number, bufferMs = ACCESS_TOKEN_REFRESH_BUFFER_MS) {
+  return !expiresAt || expiresAt - Date.now() <= bufferMs;
+}
+
+function isAccessTokenExpired(expiresAt?: number) {
+  return !expiresAt || expiresAt <= Date.now();
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const isWeb = Platform.OS === 'web';
-  const [state, setState] = useState<AuthState>({ ...unauthenticatedState, status: 'loading' });
+  const [state, setState] = useState<AuthState>(initialAuthState);
+  const stateRef = useRef<AuthState>(initialAuthState);
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshInFlight = useRef<Promise<void> | null>(null);
 
   const [customerFavorites, setCustomerFavorites] = useState<CustomerFavoriteStore[]>([]);
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
 
   const loadCustomerData = useCallback(
     async (accessToken: string, user?: AuthUser | null, options?: { force?: boolean }) => {
@@ -113,29 +179,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const applyNativeSession = useCallback(
-    async (session: Session, profile: AuthUser) => {
-      const accessTokenExpiresAt = session.expires_at
-        ? session.expires_at * 1000
-        : Date.now() + 60 * 60 * 1000;
-      const tokens: StoredTokens = {
-        accessToken: session.access_token,
-        refreshToken: session.refresh_token ?? '',
-        accessTokenExpiresAt,
-        refreshTokenExpiresAt: accessTokenExpiresAt + 1000 * 60 * 60 * 24 * 30,
-      };
-      await saveTokens(tokens);
-      setState({
-        status: 'authenticated',
-        user: profile,
-        accessToken: tokens.accessToken,
-        refreshToken: tokens.refreshToken,
-        accessTokenExpiresAt: tokens.accessTokenExpiresAt,
-        refreshTokenExpiresAt: tokens.refreshTokenExpiresAt,
-      });
-      await loadCustomerData(session.access_token, profile);
+  const commitNativeStoredSession = useCallback(
+    async (
+      stored: StoredTokens,
+      options?: {
+        persist?: boolean;
+        loadCustomerData?: boolean;
+      },
+    ) => {
+      const nextState = createAuthenticatedState(stored);
+      if (options?.persist !== false) {
+        await saveTokens(stored);
+      }
+      stateRef.current = nextState;
+      setState(nextState);
+      if (options?.loadCustomerData !== false) {
+        await loadCustomerData(stored.accessToken, stored.user!);
+      }
     },
     [loadCustomerData],
+  );
+
+  const applyNativeSession = useCallback(
+    async (
+      session: Session,
+      profile: AuthUser,
+      options?: {
+        loadCustomerData?: boolean;
+      },
+    ) => {
+      await commitNativeStoredSession(createStoredTokens(session, profile), {
+        persist: true,
+        loadCustomerData: options?.loadCustomerData,
+      });
+    },
+    [commitNativeStoredSession],
   );
 
   const applyWebSession = useCallback(
@@ -160,10 +238,79 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearTimeout(refreshTimer.current);
       refreshTimer.current = null;
     }
+    refreshInFlight.current = null;
     await clearTokens();
     setCustomerFavorites([]);
+    stateRef.current = { ...unauthenticatedState };
     setState({ ...unauthenticatedState });
   }, []);
+
+  const refreshNativeSession = useCallback(
+    async (options?: { reason?: string; storedTokens?: StoredTokens | null }) => {
+      const supabase = getSupabaseClient();
+      if (!supabase) {
+        recordStartupTrace('auth_refresh_session_skipped_missing_supabase', {
+          reason: getSupabaseInitErrorMessage(),
+          trigger: options?.reason ?? 'unknown',
+        });
+        throw new Error(getSupabaseUserFacingErrorMessage());
+      }
+
+      const stored = options?.storedTokens ?? (await readTokens());
+      const currentState = stateRef.current;
+      const refreshToken = currentState.refreshToken ?? stored?.refreshToken ?? null;
+      const accessTokenExpiresAt = currentState.accessTokenExpiresAt ?? stored?.accessTokenExpiresAt;
+      const fallbackUser = currentState.user ?? stored?.user ?? null;
+
+      if (!refreshToken) {
+        recordStartupTrace('auth_refresh_missing_refresh_token', {
+          trigger: options?.reason ?? 'unknown',
+          accessTokenExpired: isAccessTokenExpired(accessTokenExpiresAt),
+        });
+        if (isAccessTokenExpired(accessTokenExpiresAt)) {
+          await clearSession();
+        }
+        return;
+      }
+
+      const { data, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken });
+      if (error || !data.session) {
+        const refreshError = error ?? new Error('Refresh session unavailable');
+        recordStartupTrace('auth_refresh_failed', {
+          trigger: options?.reason ?? 'unknown',
+          ...getTraceErrorDetails(refreshError),
+        });
+        // Only a rejected credential means the session is truly dead. Network or
+        // server errors must not sign the user out.
+        if (hasInvalidAuthStatus(refreshError)) {
+          await clearSession();
+        }
+        throw refreshError;
+      }
+
+      try {
+        const profile = await authApi.me(data.session.access_token);
+        await applyNativeSession(data.session, profile);
+      } catch (error) {
+        recordStartupTrace('auth_refresh_profile_sync_failed', {
+          trigger: options?.reason ?? 'unknown',
+          ...getTraceErrorDetails(error),
+        });
+        if (error instanceof ApiError && error.status === 401) {
+          await clearSession();
+          throw error;
+        }
+        // The tokens refreshed fine; only the profile fetch failed. Keep the
+        // refreshed session alive against the cached user snapshot.
+        if (fallbackUser) {
+          await applyNativeSession(data.session, fallbackUser, { loadCustomerData: false });
+          return;
+        }
+        throw error;
+      }
+    },
+    [applyNativeSession, clearSession],
+  );
 
   const refreshSession = useCallback(async () => {
     if (isWeb) {
@@ -175,26 +322,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return;
     }
-    const supabase = getSupabaseClient();
-    if (!supabase) {
-      recordStartupTrace('auth_refresh_session_skipped_missing_supabase', {
-        reason: getSupabaseInitErrorMessage(),
-      });
-      await clearSession();
-      return;
+    // Coalesce overlapping refreshes: the scheduled timer and the foreground
+    // listener can both fire at once and would otherwise race the same token.
+    if (refreshInFlight.current) {
+      return refreshInFlight.current;
     }
-    if (!state.refreshToken) {
-      await clearSession();
-      return;
-    }
-    const { data, error } = await supabase.auth.refreshSession({ refresh_token: state.refreshToken });
-    if (error || !data.session) {
-      await clearSession();
-      return;
-    }
-    const profile = await authApi.me(data.session.access_token);
-    await applyNativeSession(data.session, profile);
-  }, [applyNativeSession, applyWebSession, clearSession, isWeb, state.refreshToken]);
+    const promise = refreshNativeSession({ reason: 'manual_refresh' }).finally(() => {
+      if (refreshInFlight.current === promise) {
+        refreshInFlight.current = null;
+      }
+    });
+    refreshInFlight.current = promise;
+    return promise;
+  }, [applyWebSession, clearSession, isWeb, refreshNativeSession]);
 
   useEffect(() => {
     let cancelled = false;
@@ -233,18 +373,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      // Render the cached session immediately so a cold start doesn't flash the
+      // login screen while authApi.me is in flight.
+      if (stored.user && !cancelled) {
+        await commitNativeStoredSession(stored, {
+          persist: false,
+          loadCustomerData: false,
+        });
+      }
+
       try {
+        if (stored.refreshToken && isAccessTokenNearExpiry(stored.accessTokenExpiresAt, BOOTSTRAP_REFRESH_BUFFER_MS)) {
+          await refreshNativeSession({
+            reason: 'bootstrap_expiring_access_token',
+            storedTokens: stored,
+          });
+          return;
+        }
         const profile = await authApi.me(stored.accessToken);
         if (!cancelled) {
-          setState({
-            status: 'authenticated',
-            user: profile,
-            accessToken: stored.accessToken,
-            refreshToken: stored.refreshToken,
-            accessTokenExpiresAt: stored.accessTokenExpiresAt,
-            refreshTokenExpiresAt: stored.refreshTokenExpiresAt,
-          });
-          await loadCustomerData(stored.accessToken, profile);
+          await commitNativeStoredSession(
+            {
+              ...stored,
+              user: profile,
+            },
+            { persist: true },
+          );
         }
       } catch (error) {
         recordStartupTrace('auth_bootstrap_failed', {
@@ -256,29 +410,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         if (error instanceof ApiError && error.status === 401) {
           try {
-            const { data, error: refreshError } = await supabase.auth.refreshSession({
-              refresh_token: stored.refreshToken,
+            await refreshNativeSession({
+              reason: 'bootstrap_unauthorized',
+              storedTokens: stored,
             });
-            if (refreshError || !data.session) {
-              throw refreshError ?? new Error('Refresh session unavailable');
-            }
-            if (!cancelled) {
-              const profile = await authApi.me(data.session.access_token);
-              await applyNativeSession(data.session, profile);
-            }
           } catch {
-            if (!cancelled) {
-              if (__DEV__) {
-                console.warn('[Auth] Refresh failed, clearing session');
-              }
-              await clearSession();
+            // refreshNativeSession already cleared the session if the refresh
+            // token itself was rejected; anything else keeps the cached session.
+            if (!cancelled && __DEV__ && !stored.user) {
+              console.warn('[Auth] Refresh failed and no cached user is available');
             }
           }
         } else if (!cancelled) {
           if (__DEV__) {
-            console.warn('[Auth] Unexpected bootstrap error, clearing session');
+            console.warn('[Auth] Unexpected bootstrap error, retaining cached session');
           }
-          await clearSession();
         }
       }
     })();
@@ -289,7 +435,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         clearTimeout(refreshTimer.current);
       }
     };
-  }, [applyNativeSession, applyWebSession, clearSession, isWeb, loadCustomerData]);
+  }, [applyWebSession, clearSession, commitNativeStoredSession, isWeb, refreshNativeSession]);
 
   useEffect(() => {
     if (refreshTimer.current) {
@@ -301,10 +447,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    const refreshInMs = Math.max(state.accessTokenExpiresAt - Date.now() - 30_000, 5_000);
+    const refreshInMs = Math.max(state.accessTokenExpiresAt - Date.now() - ACCESS_TOKEN_REFRESH_BUFFER_MS, 5_000);
     refreshTimer.current = setTimeout(() => {
-      refreshSession().catch(() => {
-        clearSession();
+      refreshSession().catch((error) => {
+        recordStartupTrace('auth_scheduled_refresh_failed', getTraceErrorDetails(error));
       });
     }, refreshInMs);
 
@@ -315,6 +461,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     };
   }, [state.status, state.accessTokenExpiresAt, refreshSession, clearSession]);
+
+  useEffect(() => {
+    if (isWeb) {
+      return;
+    }
+
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active') {
+        return;
+      }
+      const currentState = stateRef.current;
+      if (currentState.status !== 'authenticated') {
+        return;
+      }
+      if (!isAccessTokenNearExpiry(currentState.accessTokenExpiresAt)) {
+        return;
+      }
+      refreshSession().catch((error) => {
+        recordStartupTrace('auth_foreground_refresh_failed', getTraceErrorDetails(error));
+      });
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, [isWeb, refreshSession]);
 
   const login = useCallback(
     async (payload: LoginRequest, options?: { name?: string; birthYear?: number }) => {

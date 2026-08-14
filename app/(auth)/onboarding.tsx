@@ -178,7 +178,7 @@ export default function OnboardingScreen() {
             ) : (
               <>
                 <RefreshCcw color="#3C6B3C" size={16} />
-                <Text style={styles.secondaryButtonLabel}>Generate another</Text>
+                <Text style={styles.secondaryButtonLabel}>Generate a random one</Text>
               </>
             )}
           </Pressable>

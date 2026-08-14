@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { AuthProvider, CustomerProfileRequiredError } from '@/providers/AuthProvider';
 import { useAuth } from '@/hooks/useAuth';
 import { authApi } from '@/lib/api/auth';
+import { ApiError } from '@/lib/api/client';
 import {
   LAST_AUTH_BRAND_METADATA_KEY,
   VITALITY_AUTH_EMAIL_BRAND,
@@ -175,6 +176,106 @@ describe('AuthProvider', () => {
     await waitFor(() => expect(getByTestId('status').props.children).toBe('unauthenticated'));
     expect(mockSupabaseClient.auth.signOut).toHaveBeenCalled();
     expect(clearTokens).toHaveBeenCalled();
+  });
+
+  describe('session persistence', () => {
+    const storedTokens = {
+      accessToken: 'access-123',
+      refreshToken: 'refresh-456',
+      accessTokenExpiresAt: Date.now() + 60 * 60 * 1000,
+      refreshTokenExpiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
+      user: profile,
+    };
+
+    it('persists the user snapshot alongside the tokens', async () => {
+      mockSupabaseClient.auth.signInWithPassword.mockResolvedValue({
+        data: { session },
+        error: null,
+      });
+      (authApi.me as jest.Mock).mockResolvedValue(profile);
+
+      const { getByTestId } = render(
+        <AuthProvider>
+          <Harness />
+        </AuthProvider>,
+      );
+
+      await waitFor(() => expect(getByTestId('status').props.children).toBe('unauthenticated'));
+      await act(async () => {
+        fireEvent.press(getByTestId('login-button'));
+      });
+      await waitFor(() => expect(getByTestId('status').props.children).toBe('authenticated'));
+
+      expect(saveTokens).toHaveBeenCalledWith(expect.objectContaining({ user: profile }));
+    });
+
+    it('renders the cached session on bootstrap without waiting for the profile fetch', async () => {
+      (readTokens as jest.Mock).mockResolvedValue(storedTokens);
+      // Never resolves — the cached snapshot must carry the UI on its own.
+      (authApi.me as jest.Mock).mockReturnValue(new Promise(() => {}));
+
+      const { getByTestId } = render(
+        <AuthProvider>
+          <Harness />
+        </AuthProvider>,
+      );
+
+      await waitFor(() => expect(getByTestId('status').props.children).toBe('authenticated'));
+      expect(getByTestId('user-email').props.children).toBe('demo@example.com');
+    });
+
+    it('keeps the cached session when the bootstrap profile fetch fails transiently', async () => {
+      (readTokens as jest.Mock).mockResolvedValue(storedTokens);
+      (authApi.me as jest.Mock).mockRejectedValue(new Error('Network request failed'));
+
+      const { getByTestId } = render(
+        <AuthProvider>
+          <Harness />
+        </AuthProvider>,
+      );
+
+      await waitFor(() => expect(getByTestId('status').props.children).toBe('authenticated'));
+      expect(clearTokens).not.toHaveBeenCalled();
+    });
+
+    it('keeps the cached session when a 401 bootstrap triggers a refresh that fails on the network', async () => {
+      (readTokens as jest.Mock).mockResolvedValue(storedTokens);
+      (authApi.me as jest.Mock).mockRejectedValue(new ApiError(401, 'Unauthorized'));
+      // No HTTP status on the error => transient, not a rejected credential.
+      mockSupabaseClient.auth.refreshSession.mockResolvedValue({
+        data: { session: null },
+        error: new Error('Network request failed'),
+      });
+
+      const { getByTestId } = render(
+        <AuthProvider>
+          <Harness />
+        </AuthProvider>,
+      );
+
+      await waitFor(() => expect(mockSupabaseClient.auth.refreshSession).toHaveBeenCalled());
+      expect(getByTestId('status').props.children).toBe('authenticated');
+      expect(clearTokens).not.toHaveBeenCalled();
+    });
+
+    it('clears the session when the refresh token itself is rejected', async () => {
+      (readTokens as jest.Mock).mockResolvedValue(storedTokens);
+      (authApi.me as jest.Mock).mockRejectedValue(new ApiError(401, 'Unauthorized'));
+      const rejected = Object.assign(new Error('Invalid Refresh Token'), { status: 400 });
+      mockSupabaseClient.auth.refreshSession.mockResolvedValue({
+        data: { session: null },
+        error: rejected,
+      });
+
+      const { getByTestId } = render(
+        <AuthProvider>
+          <Harness />
+        </AuthProvider>,
+      );
+
+      await waitFor(() => expect(getByTestId('status').props.children).toBe('unauthenticated'));
+      expect(clearTokens).toHaveBeenCalled();
+    });
   });
 
   it('throws a CustomerProfileRequiredError when a customer profile is missing', async () => {

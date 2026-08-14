@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
+import type { AuthUser } from '@tshots/shared/auth';
 
 const TOKEN_KEY = 'tmaps.auth.tokens';
 const isWeb = Platform.OS === 'web';
@@ -9,6 +10,7 @@ export type StoredTokens = {
   refreshToken: string;
   accessTokenExpiresAt: number;
   refreshTokenExpiresAt: number;
+  user?: AuthUser | null;
 };
 
 export async function saveTokens(tokens: StoredTokens) {

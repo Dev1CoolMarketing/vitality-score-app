@@ -75,7 +75,12 @@ describe('Auth screens', () => {
     const loginMock = jest.fn().mockRejectedValue(new Error('Invalid credentials'));
     contextValue.login = loginMock;
 
-    const { getByPlaceholderText, getByText, findByText, rerender } = render(<LoginScreen />);
+    const { getByPlaceholderText, getByTestId, getByText, findByText, rerender } = render(
+      <LoginScreen />,
+    );
+
+    // The sign-up-first welcome view shows before the credentials form.
+    fireEvent.press(getByTestId('login-welcome-signin'));
 
     fireEvent.changeText(getByPlaceholderText('email@address.com'), 'user@example.com');
     fireEvent.changeText(getByPlaceholderText('••••••••'), 'Secret123!');
@@ -92,6 +97,21 @@ describe('Auth screens', () => {
     fireEvent.changeText(getByPlaceholderText('••••••••'), 'Secret123!');
     fireEvent.press(getByText(/sign in/i));
     await waitFor(() => expect(successLogin).toHaveBeenCalled());
+  });
+
+  it('toggles password visibility on the login form', () => {
+    const { getByPlaceholderText, getByTestId } = render(<LoginScreen />);
+
+    fireEvent.press(getByTestId('login-welcome-signin'));
+
+    const passwordInput = getByPlaceholderText('••••••••');
+    expect(passwordInput.props.secureTextEntry).toBe(true);
+
+    fireEvent.press(getByTestId('login-password-toggle'));
+    expect(getByPlaceholderText('••••••••').props.secureTextEntry).toBe(false);
+
+    fireEvent.press(getByTestId('login-password-toggle'));
+    expect(getByPlaceholderText('••••••••').props.secureTextEntry).toBe(true);
   });
 
   it('validates registration form before submitting', async () => {

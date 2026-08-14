@@ -11,6 +11,8 @@ import {
   rememberPushToken,
 } from '@/lib/pushNotificationSession';
 import { readPushOptOut, writePushOptOut } from '@/lib/storage/pushNotificationPreferences';
+import { isNotificationsNativeModuleError } from '@/lib/notificationsNative';
+import { getTraceErrorDetails, recordStartupTrace } from '@/lib/startupTrace';
 
 export type PushPermissionStatus =
   | 'unsupported'
@@ -48,6 +50,21 @@ function resolveProjectId() {
   return Constants.easConfig?.projectId ?? extra?.eas?.projectId ?? null;
 }
 
+function toPermissionStatus(
+  permissions: unknown,
+): Notifications.PermissionStatus {
+  const value = permissions as {
+    granted?: boolean;
+    canAskAgain?: boolean;
+  };
+  if (value.granted) {
+    return Notifications.PermissionStatus.GRANTED;
+  }
+  return value.canAskAgain
+    ? Notifications.PermissionStatus.UNDETERMINED
+    : Notifications.PermissionStatus.DENIED;
+}
+
 async function ensureAndroidChannel() {
   if (Platform.OS !== 'android') {
     return;
@@ -55,6 +72,17 @@ async function ensureAndroidChannel() {
 
   await Notifications.setNotificationChannelAsync('reminders', {
     name: 'Reminders',
+    importance: Notifications.AndroidImportance.DEFAULT,
+    vibrationPattern: [0, 250, 250, 250],
+    lightColor: '#3C6B3C',
+  });
+
+  // The backend tags every non-reminder push with channelId 'default'
+  // (notifications.service.ts: system messages, the /notifications/test-push
+  // endpoints, etc.). On Android 8+ a notification sent to a channel that does
+  // not exist is dropped, so 'default' must be registered alongside 'reminders'.
+  await Notifications.setNotificationChannelAsync('default', {
+    name: 'General',
     importance: Notifications.AndroidImportance.DEFAULT,
     vibrationPattern: [0, 250, 250, 250],
     lightColor: '#3C6B3C',
@@ -91,7 +119,7 @@ async function resolveCurrentPushToken() {
   }
 
   const permissions = await Notifications.getPermissionsAsync();
-  if (permissions.status !== 'granted') {
+  if (toPermissionStatus(permissions) !== Notifications.PermissionStatus.GRANTED) {
     return null;
   }
 
@@ -101,7 +129,9 @@ async function resolveCurrentPushToken() {
 
 export function PushNotificationsProvider({ children }: { children: ReactNode }) {
   const { status, accessToken } = useAuth();
-  const isSupported = Platform.OS !== 'web';
+  const platformSupportsNotifications = Platform.OS !== 'web';
+  const [nativeModuleAvailable, setNativeModuleAvailable] = useState(platformSupportsNotifications);
+  const isSupported = platformSupportsNotifications && nativeModuleAvailable;
   const [permissionStatus, setPermissionStatus] = useState<PushPermissionStatus>(
     isSupported ? 'loading' : 'unsupported',
   );
@@ -110,81 +140,121 @@ export function PushNotificationsProvider({ children }: { children: ReactNode })
   const [isRegistered, setIsRegistered] = useState(false);
   const [isOptedOut, setIsOptedOut] = useState(false);
   const registeredTokenRef = useRef<string | null>(null);
+  const syncInFlightRef = useRef<Promise<SyncResult> | null>(null);
+
+  const handleNativeModuleUnavailable = useCallback(
+    (error: unknown): SyncResult => {
+      recordStartupTrace('push_notifications_native_module_missing', getTraceErrorDetails(error));
+      setNativeModuleAvailable(false);
+      setPermissionStatus('unsupported');
+      setIsReady(true);
+      setIsRegistered(false);
+      registeredTokenRef.current = null;
+      clearCurrentPushToken();
+      return { permissionStatus: 'unsupported', registered: false, optedOut: false };
+    },
+    [],
+  );
 
   const syncStatus = useCallback(
     async (options?: SyncOptions): Promise<SyncResult> => {
-      if (!isSupported) {
-        setPermissionStatus('unsupported');
-        setIsReady(true);
-        setIsRegistered(false);
-        return { permissionStatus: 'unsupported', registered: false, optedOut: false };
+      // Coalesce overlapping background syncs. On cold start the auth-mount
+      // effect and the AppState "active" listener both fire syncStatus at once;
+      // without this they each call pushDevicesApi.register for the same token,
+      // racing the backend and tripping the duplicate-key path. A user-initiated
+      // permission request must always run, so it is never coalesced.
+      if (!options?.requestPermission && syncInFlightRef.current) {
+        return syncInFlightRef.current;
       }
 
-      setIsBusy(true);
+      const run = (async (): Promise<SyncResult> => {
+        if (!isSupported) {
+          setPermissionStatus('unsupported');
+          setIsReady(true);
+          setIsRegistered(false);
+          return { permissionStatus: 'unsupported', registered: false, optedOut: false };
+        }
+
+        setIsBusy(true);
+        try {
+          const optedOut = await readPushOptOut();
+          setIsOptedOut(optedOut);
+
+          await ensureAndroidChannel();
+
+          const existingPermissions = await Notifications.getPermissionsAsync();
+          let nextPermissionStatus: PushPermissionStatus = toPermissionStatus(existingPermissions);
+
+          if (
+            nextPermissionStatus !== 'granted' &&
+            options?.requestPermission &&
+            nextPermissionStatus !== 'denied'
+          ) {
+            const requestedPermissions = await Notifications.requestPermissionsAsync();
+            nextPermissionStatus = toPermissionStatus(requestedPermissions);
+          }
+
+          setPermissionStatus(nextPermissionStatus);
+          setIsReady(true);
+
+          const canRegister =
+            nextPermissionStatus === 'granted' &&
+            !optedOut &&
+            status === 'authenticated' &&
+            Boolean(accessToken);
+
+          if (!canRegister) {
+            setIsRegistered(false);
+            registeredTokenRef.current = null;
+            return {
+              permissionStatus: nextPermissionStatus,
+              registered: false,
+              optedOut,
+            };
+          }
+
+          const payload = await buildRegisterPayload();
+          if (!payload) {
+            setIsRegistered(false);
+            return {
+              permissionStatus: nextPermissionStatus,
+              registered: false,
+              optedOut,
+            };
+          }
+
+          if (registeredTokenRef.current !== payload.token) {
+            await pushDevicesApi.register(accessToken!, payload);
+            registeredTokenRef.current = payload.token;
+            rememberPushToken(payload.token);
+          }
+
+          setIsRegistered(true);
+          return {
+            permissionStatus: nextPermissionStatus,
+            registered: true,
+            optedOut,
+          };
+        } catch (error) {
+          if (isNotificationsNativeModuleError(error)) {
+            return handleNativeModuleUnavailable(error);
+          }
+          throw error;
+        } finally {
+          setIsBusy(false);
+        }
+      })();
+
+      syncInFlightRef.current = run;
       try {
-        const optedOut = await readPushOptOut();
-        setIsOptedOut(optedOut);
-
-        await ensureAndroidChannel();
-
-        const existingPermissions = await Notifications.getPermissionsAsync();
-        let nextPermissionStatus: PushPermissionStatus = existingPermissions.status;
-
-        if (
-          nextPermissionStatus !== 'granted' &&
-          options?.requestPermission &&
-          nextPermissionStatus !== 'denied'
-        ) {
-          const requestedPermissions = await Notifications.requestPermissionsAsync();
-          nextPermissionStatus = requestedPermissions.status;
-        }
-
-        setPermissionStatus(nextPermissionStatus);
-        setIsReady(true);
-
-        const canRegister =
-          nextPermissionStatus === 'granted' &&
-          !optedOut &&
-          status === 'authenticated' &&
-          Boolean(accessToken);
-
-        if (!canRegister) {
-          setIsRegistered(false);
-          registeredTokenRef.current = null;
-          return {
-            permissionStatus: nextPermissionStatus,
-            registered: false,
-            optedOut,
-          };
-        }
-
-        const payload = await buildRegisterPayload();
-        if (!payload) {
-          setIsRegistered(false);
-          return {
-            permissionStatus: nextPermissionStatus,
-            registered: false,
-            optedOut,
-          };
-        }
-
-        if (registeredTokenRef.current !== payload.token) {
-          await pushDevicesApi.register(accessToken!, payload);
-          registeredTokenRef.current = payload.token;
-          rememberPushToken(payload.token);
-        }
-
-        setIsRegistered(true);
-        return {
-          permissionStatus: nextPermissionStatus,
-          registered: true,
-          optedOut,
-        };
+        return await run;
       } finally {
-        setIsBusy(false);
+        if (syncInFlightRef.current === run) {
+          syncInFlightRef.current = null;
+        }
       }
     },
-    [accessToken, isSupported, status],
+    [accessToken, handleNativeModuleUnavailable, isSupported, status],
   );
 
   const refreshStatus = useCallback(async () => {
@@ -216,10 +286,16 @@ export function PushNotificationsProvider({ children }: { children: ReactNode })
 
       registeredTokenRef.current = null;
       clearCurrentPushToken();
+    } catch (error) {
+      if (isNotificationsNativeModuleError(error)) {
+        handleNativeModuleUnavailable(error);
+        return;
+      }
+      throw error;
     } finally {
       setIsBusy(false);
     }
-  }, [accessToken, isSupported, status]);
+  }, [accessToken, handleNativeModuleUnavailable, isSupported, status]);
 
   const openDeviceSettings = useCallback(async () => {
     await Linking.openSettings();
