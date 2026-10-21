@@ -38,12 +38,12 @@ screenshots meet Apple's 4+ metadata rule (guideline 2.3.8).
 From the app root:
 
 ```sh
-node app-store-assets/render-store-assets.js --format=vigor/iphone
-node app-store-assets/render-store-assets.js --format=vigor/iphone-6.3   # scaled from iphone/ templates
-node app-store-assets/render-store-assets.js --format=vigor/ipad-13
-node app-store-assets/render-store-assets.js --format=vigor/play-phone
-node app-store-assets/render-store-assets.js --format=vigor/play-tablet
-node app-store-assets/render-store-assets.js --format=vigor/play-feature
+node docs/app-store-assets/render-store-assets.js --format=vigor/iphone
+node docs/app-store-assets/render-store-assets.js --format=vigor/iphone-6.3   # scaled from iphone/ templates
+node docs/app-store-assets/render-store-assets.js --format=vigor/ipad-13
+node docs/app-store-assets/render-store-assets.js --format=vigor/play-phone
+node docs/app-store-assets/render-store-assets.js --format=vigor/play-tablet
+node docs/app-store-assets/render-store-assets.js --format=vigor/play-feature
 ```
 
 ## Google Play alt text

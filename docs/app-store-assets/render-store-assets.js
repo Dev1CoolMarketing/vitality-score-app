@@ -4,20 +4,20 @@
  * its referenced images, rasterizes it in headless Chromium at the exact
  * App Store dimensions, and writes an alpha-free PNG.
  *
- *   node app-store-assets/render-store-assets.js                  # both families
- *   node app-store-assets/render-store-assets.js --format=iphone
- *   node app-store-assets/render-store-assets.js --format=ipad-13
- *   node app-store-assets/render-store-assets.js --format=vigor/iphone
- *   node app-store-assets/render-store-assets.js --out=/some/dir
+ *   node docs/app-store-assets/render-store-assets.js                  # both families
+ *   node docs/app-store-assets/render-store-assets.js --format=iphone
+ *   node docs/app-store-assets/render-store-assets.js --format=ipad-13
+ *   node docs/app-store-assets/render-store-assets.js --format=vigor/iphone
+ *   node docs/app-store-assets/render-store-assets.js --out=/some/dir
  *
- * Device screens live in `<family>/sources/panel-0N.png` and are committed. A
+ * Device screens live in `<family>/sources/panel-0N.png` and are git-ignored (local only). A
  * missing source is an error unless --recover-sources is passed, which crops it
- * back out of the committed final PNG (see ensureSource for the caveat).
+ * back out of the existing final PNG (see ensureSource for the caveat).
  */
 const fs = require('fs');
 const path = require('path');
-const { chromium } = require('../node_modules/@playwright/test');
-const { PNG } = require('../node_modules/pngjs');
+const { chromium } = require('../../node_modules/@playwright/test');
+const { PNG } = require('../../node_modules/pngjs');
 
 const allFamilies = [
   {

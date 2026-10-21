@@ -15,7 +15,7 @@ All four 1242×2688 panels use consecutive crops from `connected-background.png`
 Edit the SVG, then rerun the renderer from the app root:
 
 ```sh
-node app-store-assets/render-store-assets.js --format=iphone
+node docs/app-store-assets/render-store-assets.js --format=iphone
 ```
 
 See [../README.md](../README.md) for the full workflow.

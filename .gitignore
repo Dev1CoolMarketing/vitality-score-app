@@ -12,3 +12,6 @@ test-results/
 .env.local
 .env.*.local
 # @end expo-cli
+
+# Store screenshots are too large for the repo; kept locally only.
+docs/app-store-assets/**/*.png

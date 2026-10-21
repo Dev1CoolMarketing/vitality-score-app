@@ -15,7 +15,7 @@ All four PNGs are 2064×2752, use consecutive crops from the shared connected ba
 Edit the SVG, then rerun the renderer from the app root:
 
 ```sh
-node app-store-assets/render-store-assets.js --format=ipad-13
+node docs/app-store-assets/render-store-assets.js --format=ipad-13
 ```
 
 See [../README.md](../README.md) for the full workflow.
