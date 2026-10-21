@@ -7,6 +7,6 @@
   <text x="621" y="388" text-anchor="middle" fill="#fffdf5" font-family="Arial, Helvetica, sans-serif" font-size="84" font-weight="800">MOVES YOU</text>
   <text x="621" y="482" text-anchor="middle" fill="#c9d2c6" font-family="Arial, Helvetica, sans-serif" font-size="33">Daily habits. Meaningful context.</text>
   <rect x="184" y="654" width="874" height="1863" rx="74" fill="#050906" filter="url(#shadow)"/>
-  <image href="/Users/developer1/Desktop/Simulator Screenshot - iPhone 16 Pro - 2026-07-30 at 08.04.46.png" x="200" y="670" width="842" height="1831" clip-path="url(#screen)"/>
+  <image href="sources/panel-02.png" x="200" y="670" width="842" height="1831" clip-path="url(#screen)"/>
   <rect x="200" y="670" width="842" height="1831" rx="60" fill="none" stroke="#8fd58b" stroke-opacity=".3" stroke-width="3"/>
 </svg>

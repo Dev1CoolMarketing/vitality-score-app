@@ -1,6 +1,7 @@
 const appJson = require('./app.json');
 const fs = require('fs');
 const path = require('path');
+const { googleIosUrlScheme } = require('./scripts/googleIosUrlScheme');
 
 const variants = {
   vitality: {
@@ -10,7 +11,11 @@ const variants = {
     bundleIdentifier: 'com.coolinc.vitalityscore',
   },
   vigor: {
-    name: 'Vigor Score',
+    // Bare on purpose: copy appends the mark (`${TRADEMARK_NAME}™` → "Vigor™").
+    name: 'Vigor',
+    displayName: 'Vigor™',
+    // Vigor has its own App Store release history, separate from Vitality's.
+    version: '1.0.0',
     scheme: 'vigorscore',
     domain: 'vigorscore.org',
     bundleIdentifier: 'com.coolinc.vigorscore',
@@ -58,6 +63,22 @@ const assertRequiredEnv = () => {
   );
 };
 
+/**
+ * When EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID is absent we omit the plugin entirely, so a build
+ * without Google credentials still succeeds -- the sign-in button hides itself too.
+ * This only reaches prebuild; the checked-in ios/ project gets the same scheme from
+ * scripts/configure-app-variant.js.
+ */
+const withGoogleSignIn = (expoConfig) => {
+  const iosUrlScheme = googleIosUrlScheme();
+  if (!iosUrlScheme) return expoConfig;
+  expoConfig.plugins = [
+    ...(expoConfig.plugins ?? []),
+    ['@react-native-google-signin/google-signin', { iosUrlScheme }],
+  ];
+  return expoConfig;
+};
+
 module.exports = () => {
   assertRequiredEnv();
 
@@ -69,7 +90,7 @@ module.exports = () => {
   const variantName =
     process.env.APP_VARIANT ||
     (process.env.EXPO_PUBLIC_TRADEMARK_NAME
-      ? process.env.EXPO_PUBLIC_TRADEMARK_NAME === 'Vigor Score'
+      ? process.env.EXPO_PUBLIC_TRADEMARK_NAME === variants.vigor.name
         ? 'vigor'
         : 'vitality'
       : getNativeVariant());
@@ -88,7 +109,8 @@ module.exports = () => {
     );
   }
 
-  expoConfig.name = variant.name;
+  expoConfig.name = variant.displayName ?? variant.name;
+  if (variant.version) expoConfig.version = variant.version;
   expoConfig.scheme = variant.scheme;
   expoConfig.ios.bundleIdentifier = variant.bundleIdentifier;
   expoConfig.android.package = variant.bundleIdentifier;
@@ -103,5 +125,5 @@ module.exports = () => {
     delete expoConfig.ios.associatedDomains;
   }
 
-  return expoConfig;
+  return withGoogleSignIn(expoConfig);
 };

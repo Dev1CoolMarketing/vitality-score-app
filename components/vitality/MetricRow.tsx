@@ -1,4 +1,5 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -74,11 +75,27 @@ const TOWER_VALUES = Array.from(
 
 export const VITALITY_METER_COMPACT_MAX_WIDTH = 560;
 
-export const VITALITY_METER_GESTURE_TUNING = Object.freeze({
+const DEFAULT_VITALITY_METER_GESTURE_TUNING = Object.freeze({
   horizontalActivationOffsetPx: 6,
   tapMaxDistancePx: 8,
   verticalFailOffsetPx: 12,
 });
+
+const ANDROID_VITALITY_METER_GESTURE_TUNING = Object.freeze({
+  // Android's parent ScrollView tends to win diagonal gestures sooner than
+  // iOS. Activate horizontal intent quickly and allow normal finger wobble.
+  horizontalActivationOffsetPx: 2,
+  tapMaxDistancePx: 14,
+  verticalFailOffsetPx: 24,
+});
+
+export const getVitalityMeterGestureTuning = (platform: string) =>
+  platform === 'android'
+    ? ANDROID_VITALITY_METER_GESTURE_TUNING
+    : DEFAULT_VITALITY_METER_GESTURE_TUNING;
+
+export const VITALITY_METER_GESTURE_TUNING =
+  getVitalityMeterGestureTuning(Platform.OS);
 
 const REGULAR_LAYOUT: VitalityMeterLayout = Object.freeze({
   meterMinHeight: 150,
@@ -145,6 +162,13 @@ export default function MetricRow({
   );
   const infoRef = useRef<any>(null);
   const committedValueRef = useRef<number | null>(value);
+  // The parent passes a fresh onChange every render. Reading it through a ref keeps
+  // the callbacks below, and so the Pan gesture, stable; rebuilding the gesture
+  // mid-drag re-sends every worklet to the UI runtime on each step.
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
   const [displayInteger, setDisplayInteger] = useState<number | null>(value);
   const [isDragging, setIsDragging] = useState(false);
   const trackWidth = useSharedValue(0);
@@ -240,9 +264,9 @@ export default function MetricRow({
         return;
       }
       committedValueRef.current = nextValue;
-      onChange(nextValue);
+      onChangeRef.current(nextValue);
     },
-    [onChange],
+    [],
   );
 
   const updateSelectionFromTrackPosition = useCallback(
@@ -298,6 +322,17 @@ export default function MetricRow({
   );
 
   const sliderGesture = useMemo(() => {
+    // The 'worklet' directives below are deliberate. The Reanimated babel plugin only
+    // auto-workletizes gesture callbacks it can trace through an unbroken `Gesture.Pan()`
+    // chain; the directives make that independent of chain shape, so a later edit that
+    // splits the chain cannot silently push these onto the JS thread. On Android that
+    // regression is invisible until a real device fails to drag. Keep them.
+    //
+    // Directional arbitration is used on every platform: VITALITY_METER_GESTURE_TUNING
+    // already resolves to Android-specific values (tighter horizontal activation, wider
+    // vertical tolerance), so the platform difference lives in the tuning table rather
+    // than in two divergent gesture configs. activeOffsetX claims horizontal intent
+    // before the parent ScrollView's touch slop; failOffsetY yields vertical to it.
     const panGesture = Gesture.Pan()
       .activeOffsetX([
         -VITALITY_METER_GESTURE_TUNING.horizontalActivationOffsetPx,
@@ -309,13 +344,16 @@ export default function MetricRow({
       ])
       .shouldCancelWhenOutside(false)
       .onStart((event) => {
+        'worklet';
         runOnJS(setDraggingState)(true);
         updateSelectionFromTrackPosition(event.x, false);
       })
       .onUpdate((event) => {
+        'worklet';
         updateSelectionFromTrackPosition(event.x, true);
       })
       .onFinalize(() => {
+        'worklet';
         rawValue.value = withTiming(roundedValue.value, {
           duration: DISCRETE_SLIDER_TUNING.releaseSettleDurationMs,
         });
@@ -325,6 +363,7 @@ export default function MetricRow({
     const tapGesture = Gesture.Tap()
       .maxDistance(VITALITY_METER_GESTURE_TUNING.tapMaxDistancePx)
       .onEnd((event, success) => {
+        'worklet';
         if (!success) {
           return;
         }
@@ -425,7 +464,11 @@ export default function MetricRow({
             { name: 'increment', label: 'Increase rating' },
             { name: 'decrement', label: 'Decrease rating' },
           ]}
-          focusable
+          // Web only: `focusable` is what makes the meter keyboard-reachable for the
+          // onKeyDown handler below. On Android it installs a native OnClickListener,
+          // which makes this ViewGroup clickable and lets View.onTouchEvent consume the
+          // touch stream out from under the GestureDetector. On iOS it is inert.
+          focusable={Platform.OS === 'web'}
           onAccessibilityAction={(event: any) =>
             handleSliderKeyDown(
               event?.nativeEvent?.actionName === 'increment'
@@ -484,48 +527,19 @@ export default function MetricRow({
               ]}
               testID={`metric-${metricId}-tower-row`}
             >
-              {TOWER_VALUES.map((score) => {
-                const filled = score <= visibleSelectedValue;
-                const selected = visibleSelectedValue === score;
-                const towerColor = towerColorForScore(score);
-
-                return (
-                  <View key={score} style={styles.towerColumn}>
-                    <View
-                      style={[
-                        styles.tower,
-                        selected && styles.towerSelected,
-                        {
-                          height: Math.round(
-                            (48 + score * 8) * meterLayout.towerHeightScale,
-                          ),
-                          backgroundColor: filled ? towerColor : dimTowerColor,
-                          borderBottomLeftRadius: meterLayout.towerRadiusBottom,
-                          borderBottomRightRadius: meterLayout.towerRadiusBottom,
-                          borderColor: filled ? towerColor : dimTowerBorderColor,
-                          borderTopLeftRadius: meterLayout.towerRadiusTop,
-                          borderTopRightRadius: meterLayout.towerRadiusTop,
-                          paddingBottom: meterLayout.towerPaddingBottom,
-                        },
-                      ]}
-                      testID={`metric-${metricId}-tower-${score}`}
-                    >
-                      <Text
-                        style={[
-                          styles.towerValue,
-                          {
-                            color: filled ? '#FFFFFF' : VITALITY_BRAND_GREEN,
-                            fontSize: meterLayout.towerValueFontSize,
-                            lineHeight: meterLayout.towerValueLineHeight,
-                          },
-                        ]}
-                      >
-                        {score}
-                      </Text>
-                    </View>
-                  </View>
-                );
-              })}
+              {TOWER_VALUES.map((score) => (
+                <MeterTower
+                  dimBorderColor={dimTowerBorderColor}
+                  dimColor={dimTowerColor}
+                  filled={score <= visibleSelectedValue}
+                  key={score}
+                  layout={meterLayout}
+                  metricId={metricId}
+                  score={score}
+                  selected={visibleSelectedValue === score}
+                  styles={styles}
+                />
+              ))}
             </View>
           </View>
           <View style={styles.hintRow}>
@@ -615,6 +629,69 @@ const towerColorForScore = (score: number) =>
     TOWER_GRADIENT_DARK,
     (score - MIN_VALUE) / (MAX_VALUE - MIN_VALUE),
   );
+
+const TOWER_COLORS = TOWER_VALUES.map(towerColorForScore);
+
+type MeterTowerProps = {
+  dimBorderColor: string;
+  dimColor: string;
+  filled: boolean;
+  layout: VitalityMeterLayout;
+  metricId: EnergyScoreKey;
+  score: number;
+  selected: boolean;
+  styles: ReturnType<typeof createStyles>;
+};
+
+// Memoized so a drag step re-renders only the towers whose fill or selection
+// changed, not all eleven.
+const MeterTower = memo(function MeterTower({
+  dimBorderColor,
+  dimColor,
+  filled,
+  layout,
+  metricId,
+  score,
+  selected,
+  styles,
+}: MeterTowerProps) {
+  const towerColor = TOWER_COLORS[score - MIN_VALUE];
+
+  return (
+    <View style={styles.towerColumn}>
+      <View
+        style={[
+          styles.tower,
+          selected && styles.towerSelected,
+          {
+            height: Math.round((48 + score * 8) * layout.towerHeightScale),
+            backgroundColor: filled ? towerColor : dimColor,
+            borderBottomLeftRadius: layout.towerRadiusBottom,
+            borderBottomRightRadius: layout.towerRadiusBottom,
+            borderColor: filled ? towerColor : dimBorderColor,
+            borderTopLeftRadius: layout.towerRadiusTop,
+            borderTopRightRadius: layout.towerRadiusTop,
+            paddingBottom: layout.towerPaddingBottom,
+          },
+        ]}
+        testID={`metric-${metricId}-tower-${score}`}
+      >
+        <Text
+          style={[
+            styles.towerValue,
+            {
+              color: filled ? '#FFFFFF' : VITALITY_BRAND_GREEN,
+              fontSize: layout.towerValueFontSize,
+              lineHeight: layout.towerValueLineHeight,
+            },
+          ]}
+        >
+          {score}
+        </Text>
+      </View>
+    </View>
+  );
+});
 
 const createStyles = (palette: AppPalette) =>
   StyleSheet.create({

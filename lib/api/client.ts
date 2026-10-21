@@ -22,6 +22,30 @@ interface RequestOptions {
   headers?: Record<string, string>;
 }
 
+/**
+ * Backend error strings are written for operators, not end users. A dropped or expired
+ * session surfaces as "Missing bearer token", which tells a visitor nothing they can act
+ * on and reads like a crash. Map the auth and transport failures to copy someone can
+ * actually use; everything else keeps its own message, which callers still match on
+ * (e.g. the 409 username-collision retry in app/(auth)/onboarding.tsx).
+ *
+ * The raw message stays on the ApiError for logging -- this only changes what is shown.
+ */
+export function toUserFacingError(error: unknown, fallback: string): string {
+  if (error instanceof ApiError) {
+    if (error.status === 401 || error.status === 403) {
+      return 'Your session has expired. Please sign in again.';
+    }
+    if (error.status === 0) {
+      return 'We could not reach the server. Check your connection and try again.';
+    }
+    if (error.status >= 500) {
+      return fallback;
+    }
+  }
+  return error instanceof Error ? error.message : fallback;
+}
+
 export async function apiRequest<TResponse>(path: string, options: RequestOptions = {}): Promise<TResponse> {
   const { method = 'GET', body, token, headers = {} } = options;
   const requestHeaders: Record<string, string> = {

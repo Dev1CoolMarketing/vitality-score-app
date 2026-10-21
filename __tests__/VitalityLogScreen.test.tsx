@@ -6,6 +6,10 @@ import VitalityLogScreen from '@/components/vitality/VitalityLogScreen';
 import { vitalityCategories } from '@/components/vitality/config';
 import { buildEmptyEnergyScores, vitalityMetricOrder } from '@/lib/vitality';
 
+jest.mock('react-native-safe-area-context', () =>
+  require('react-native-safe-area-context/jest/mock').default,
+);
+
 const createProps = (viewportWidth = 1280) => ({
   initialTracking: {
     preferences: {},

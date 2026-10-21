@@ -74,11 +74,13 @@
       "channel": "vigor-production",
       "env": {
         "APP_VARIANT": "vigor",
-        "EXPO_PUBLIC_TRADEMARK_NAME": "Vigor Score",
+        "EXPO_PUBLIC_TRADEMARK_NAME": "Vigor",
         "EXPO_PUBLIC_REDIRECT_URL": "https://vigorscore.org/verify",
         "EXPO_PUBLIC_RESET_REDIRECT_URL": "https://vigorscore.org/reset",
         "EXPO_PUBLIC_TSHOTS_WEB_URL": "https://vigorscore.org",
-        "EXPO_PUBLIC_TSHOTS_APP_STORE_URL": "https://apps.apple.com/us/app/vigor-score/id6790898534"
+        "EXPO_PUBLIC_TSHOTS_APP_STORE_URL": "https://apps.apple.com/us/app/vigor-score/id6790898534",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "839624779561-icrnbuqe5nunpued14ootuodrmk3clr5.apps.googleusercontent.com",
+        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "839624779561-sn59gog3qrrfjmgl8ccftvvvve8tljqr.apps.googleusercontent.com"
       }
     }
   },

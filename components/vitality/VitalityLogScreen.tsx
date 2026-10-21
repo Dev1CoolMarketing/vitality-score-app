@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleProp,
@@ -9,6 +10,7 @@ import {
   ViewStyle,
   useWindowDimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X } from 'lucide-react-native';
 
 import DescriptionDialog from '@/components/vitality/DescriptionDialog';
@@ -130,6 +132,7 @@ export default function VitalityLogScreen({
   const { width } = useWindowDimensions();
   const { palette } = useAppTheme();
   const styles = useMemo(() => createStyles(palette), [palette]);
+  const insets = useSafeAreaInsets();
   const resolvedWidth = viewportWidth ?? width;
   const isMobile = resolvedWidth < TABLET_BREAKPOINT;
   // The question column is capped in px, so the width the meter and sliders
@@ -213,12 +216,12 @@ export default function VitalityLogScreen({
     (metricId: EnergyScoreKey, nextValue: number) => {
       setHasAdjustedAnyMetric(true);
       setValues((current) => ({ ...current, [metricId]: nextValue }));
-      setDraftErrors((current) => ({ ...current, vitalityRequired: undefined }));
+      clearDraftError('vitalityRequired');
       markStepComplete(
         VITALITY_QUESTION_STEPS.findIndex((step) => step.metricId === metricId),
       );
     },
-    [markStepComplete],
+    [clearDraftError, markStepComplete],
   );
 
   const handleSave = useCallback(() => {
@@ -395,7 +398,13 @@ export default function VitalityLogScreen({
       </ScrollView>
 
       <View
-        style={[styles.footerNav, isMobile && styles.footerNavMobile]}
+        style={[
+          styles.footerNav,
+          isMobile && styles.footerNavMobile,
+          // The meter's Modal is forced edge-to-edge on Android, so it draws under the
+          // system nav bar (permanent with 3-button navigation); keep the buttons above it.
+          Platform.OS === 'android' && { marginBottom: insets.bottom },
+        ]}
         testID="vitality-footer-nav"
       >
         {primaryDisabled ? (

@@ -92,6 +92,9 @@ type VitalityScoreHeroProps = {
   /** Renders without the card chrome (background, border, shadow) so the hero
       sits directly on the screen background. */
   flat?: boolean;
+  /** Shows "?" in place of the score while still drawing the rings — for
+      sample data (the onboarding walkthrough) that must not read as the user's. */
+  hideScoreValue?: boolean;
   loading?: boolean;
   onCompactClose?: () => void;
   onStartTracking: () => void;
@@ -118,6 +121,7 @@ export default function VitalityScoreHero({
   compactTitle,
   energyScores,
   flat = false,
+  hideScoreValue = false,
   loading = false,
   onCompactClose,
   onStartTracking,
@@ -136,6 +140,8 @@ export default function VitalityScoreHero({
   const [shareConsentVisible, setShareConsentVisible] = useState(false);
 
   const hasScore = score !== null && energyScores !== null;
+  // A null score renders as "?" in the dial center and the overview bars.
+  const displayedScore = hideScoreValue ? null : score;
   const accent = band?.color ?? "#7CC07C";
   const compactForeground = "#F8FAFC";
   const showCompactVNumberBranding = !showHeaderRow;
@@ -471,7 +477,7 @@ export default function VitalityScoreHero({
                     ) : null
                   }
                   overallRing={overallRingConfig}
-                  score={score}
+                  score={displayedScore}
                   showLegend={!showCompactVNumberBranding}
                   size={showCompactVNumberBranding ? compactRingSize : 206}
                   testID="vitality-hero-rings"
@@ -505,13 +511,13 @@ export default function VitalityScoreHero({
                         style={[
                           styles.totalFill,
                           {
-                            width: `${clampRatio(score, MAX_TOTAL_SCORE) * 100}%`,
+                            width: `${clampRatio(displayedScore, MAX_TOTAL_SCORE) * 100}%`,
                           },
                         ]}
                       />
                       <View style={styles.totalPill}>
                         <Text style={styles.totalPillValue}>
-                          {score}/{MAX_TOTAL_SCORE}
+                          {displayedScore ?? "?"}/{MAX_TOTAL_SCORE}
                         </Text>
                       </View>
                     </View>
@@ -530,7 +536,7 @@ export default function VitalityScoreHero({
                   <VitalityOverviewBars
                     animated
                     categories={categories}
-                    score={score}
+                    score={displayedScore}
                     scoreLabel="V-Number™"
                     scorePosition="bottom"
                     trackTone="dark"

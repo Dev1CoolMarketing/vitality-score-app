@@ -4,6 +4,7 @@ import { StyleSheet } from 'react-native';
 import MetricRow, {
   VITALITY_METER_COMPACT_MAX_WIDTH,
   VITALITY_METER_GESTURE_TUNING,
+  getVitalityMeterGestureTuning,
   getVitalityMeterLayout,
 } from '@/components/vitality/MetricRow';
 import { findMetricDescriptor } from '@/components/vitality/config';
@@ -163,6 +164,14 @@ describe('MetricRow interactions', () => {
       horizontalActivationOffsetPx: 6,
       tapMaxDistancePx: 8,
       verticalFailOffsetPx: 12,
+    });
+    // Android activates horizontal intent sooner and tolerates more vertical wobble, so a
+    // parent ScrollView cannot steal the drag. Asserted through the selector because
+    // Platform.OS is 'ios' under jest.
+    expect(getVitalityMeterGestureTuning('android')).toEqual({
+      horizontalActivationOffsetPx: 2,
+      tapMaxDistancePx: 14,
+      verticalFailOffsetPx: 24,
     });
   });
 });

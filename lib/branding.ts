@@ -2,29 +2,36 @@
  * Trademark/brand switch.
  *
  * Set EXPO_PUBLIC_TRADEMARK_NAME in .env to either "Vitality Score" (default)
- * or "Vigor Score". All user-visible copy derives from these exports, so the
+ * or "Vigor". All user-visible copy derives from these exports, so the
  * whole app rebrands from the one variable ("Mental Vitality" → "Mental
  * Vigor", etc.). Code identifiers, testIDs, storage keys, deep-link schemes,
  * and API fields are intentionally NOT affected.
  */
 const RAW_NAME = process.env.EXPO_PUBLIC_TRADEMARK_NAME;
+const IS_VIGOR = RAW_NAME === 'Vigor';
 
-export const TRADEMARK_NAME: 'Vitality Score' | 'Vigor Score' =
-  RAW_NAME === 'Vigor Score' ? 'Vigor Score' : 'Vitality Score';
+/**
+ * Vigor's name is bare ("Vigor", not "Vigor Score") because copy appends the
+ * mark itself: `${TRADEMARK_NAME}™` reads "Vigor™" / "Vitality Score™".
+ */
+export const TRADEMARK_NAME: 'Vitality Score' | 'Vigor' = IS_VIGOR ? 'Vigor' : 'Vitality Score';
+
+/** The product name as a standalone title, matching the home-screen name. */
+export const BRAND_DISPLAY_NAME: 'Vitality Score' | 'Vigor™' = IS_VIGOR ? 'Vigor™' : 'Vitality Score';
 
 /** The standalone brand word: "Vitality" or "Vigor". */
-export const VITALITY_WORD = TRADEMARK_NAME === 'Vigor Score' ? 'Vigor' : 'Vitality';
+export const VITALITY_WORD = IS_VIGOR ? 'Vigor' : 'Vitality';
 
 /** Lowercase brand word for mid-sentence prose: "vitality" or "vigor". */
 export const VITALITY_WORD_LC = VITALITY_WORD.toLowerCase();
 
 /** Brand domain (lowercase), referenced by legal pages. */
-export const BRAND_DOMAIN = TRADEMARK_NAME === 'Vigor Score' ? 'vigorscore.org' : 'vitalityscore.org';
+export const BRAND_DOMAIN = IS_VIGOR ? 'vigorscore.org' : 'vitalityscore.org';
 
 /** Canonical brand site URL. */
 export const BRAND_SITE_URL = `https://${BRAND_DOMAIN}`;
 
-const IS_REBRANDED = TRADEMARK_NAME !== 'Vitality Score';
+const IS_REBRANDED = IS_VIGOR;
 
 /**
  * Rewrites brand terms inside a copy string. Word-boundary based, so

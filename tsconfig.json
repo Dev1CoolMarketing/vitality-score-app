@@ -2,7 +2,6 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true,
-    "jsxImportSource": "nativewind",
     "baseUrl": ".",
     "paths": {
       "@/*": [
@@ -18,7 +17,6 @@
     "**/*.tsx",
     ".expo/types/**/*.ts",
     "expo-env.d.ts",
-    "nativewind-env.d.ts",
     "packages/shared/src/**/*.ts"
   ],
   "exclude": [

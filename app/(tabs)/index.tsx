@@ -20,7 +20,11 @@ import { useQuery } from '@tanstack/react-query';
 
 import { SectionContainer } from '@/components/SectionContainer';
 import VitalityScoreHero from '@/components/vitality/VitalityScoreHero';
-import { vitalityBarGradients } from '@/components/vitality/VitalityOverviewBars';
+import {
+  DASHBOARD_RING_GRADIENTS,
+  DASHBOARD_RING_MARKER_COLOR,
+  DASHBOARD_RING_SIZE,
+} from '@/components/vitality/dashboardRing';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useAuth } from '@/hooks/useAuth';
 import { useLoginRedirect } from '@/hooks/useLoginRedirect';
@@ -40,13 +44,6 @@ const vitalityQuickActionLogo = require('../../assets/images/vitality-logo.png')
 
 // Green icons on translucent green chips — blends with the cards.
 const QUICK_ACTION_ICON_COLOR = '#5E9E5E';
-const DASHBOARD_RING_GRADIENTS = {
-  sexualVitalityScore: vitalityBarGradients.sexualVitalityScore,
-  mentalVitalityScore: vitalityBarGradients.mentalVitalityScore,
-  physicalVitalityScore: vitalityBarGradients.physicalVitalityScore,
-} as const;
-const DASHBOARD_RING_MARKER_COLOR = 'rgba(255,255,255,0.74)';
-const DASHBOARD_RING_SIZE = 228;
 
 type QuickActionsRowProps = {
   onLogEventPress: () => void;

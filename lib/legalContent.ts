@@ -1,7 +1,7 @@
 import { BRAND_DOMAIN, TRADEMARK_NAME } from '@/lib/branding';
 
 export const LEGAL_DOMAIN = BRAND_DOMAIN;
-export const LEGAL_LAST_UPDATED_PRIVACY = 'January 27, 2026';
+export const LEGAL_LAST_UPDATED_PRIVACY = 'October 20, 2026';
 export const LEGAL_LAST_UPDATED_TERMS = 'January 27, 2026';
 export const LEGAL_LAST_UPDATED_ACCESSIBILITY = '2025';
 

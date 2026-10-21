@@ -25,7 +25,7 @@ export default function Index() {
 
   if (authRedirect || status === 'loading') {
     return (
-      <View className="flex-1 items-center justify-center bg-slate-50">
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f8fafc' }}>
         <ActivityIndicator size="large" color="#0F140E" />
       </View>
     );

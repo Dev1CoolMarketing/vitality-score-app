@@ -6,9 +6,9 @@
   <image href="connected-background.png" x="0" y="0" width="8256" height="2752" preserveAspectRatio="none"/>
   <rect width="2064" height="2752" fill="#06110b" opacity=".14"/>
   <text x="1032" y="130" text-anchor="middle" fill="#84d582" font-family="Arial, Helvetica, sans-serif" font-size="42" font-weight="700" letter-spacing="7">VITALITY SCORE™</text>
-  <text x="1032" y="282" text-anchor="middle" fill="#fffdf5" font-family="Arial, Helvetica, sans-serif" font-size="106" font-weight="800">KNOW YOUR VITALITY</text>
+  <text x="1032" y="282" text-anchor="middle" fill="#fffdf5" font-family="Arial, Helvetica, sans-serif" font-size="106" font-weight="800">KNOW YOUR V-NUMBER™</text>
   <text x="1032" y="402" text-anchor="middle" fill="#c9d2c6" font-family="Arial, Helvetica, sans-serif" font-size="42">One number. A clearer picture.</text>
   <rect x="236" y="526" width="1592" height="2108" rx="82" fill="#050906" filter="url(#shadow)"/>
-  <image href="/Users/developer1/Desktop/Simulator Screenshot - iPad Pro 13-inch (M4) (16GB) - 2026-07-30 at 09.09.38.png" x="258" y="548" width="1548" height="2064" clip-path="url(#screen)"/>
+  <image href="sources/panel-01.png" x="258" y="548" width="1548" height="2064" clip-path="url(#screen)"/>
   <rect x="258" y="548" width="1548" height="2064" rx="60" fill="none" stroke="#8fd58b" stroke-opacity=".32" stroke-width="4"/>
 </svg>

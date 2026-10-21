@@ -16,7 +16,8 @@
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocationWhenInUseUsageDescription": "We use your location to show nearby clinics, products, and map results tailored to you.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "We use your location to show nearby clinics, products, and map results tailored to you."
-      }
+      },
+      "usesAppleSignIn": true
     },
     "android": {
       "adaptiveIcon": {
@@ -70,7 +71,8 @@
           "resizeMode": "contain",
           "backgroundColor": "#ffffff"
         }
-      ]
+      ],
+      "expo-apple-authentication"
     ],
     "experiments": {
       "typedRoutes": true
@@ -78,9 +80,7 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId":"c3529c15-09c0-4c0a-842d-16f37e23b359"
-
-
+        "projectId": "c3529c15-09c0-4c0a-842d-16f37e23b359"
       }
     },
     "owner": "dev1coolmarketing",

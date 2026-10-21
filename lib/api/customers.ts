@@ -97,6 +97,7 @@ export const customersApi = {
     payload: {
       name: string;
       birthYear: number;
+      username?: string;
       termsAccepted?: true;
       termsVersion?: string;
       termsAcceptedAt?: string;

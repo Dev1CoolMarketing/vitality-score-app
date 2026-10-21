@@ -43,7 +43,8 @@ const sections: LegalSection[] = [
     title: 'Quick Summary and Your Privacy Choices',
     paragraphs: [
       joinLines(
-        '• We collect only what we need to operate the app, personalize your experience, and provide requested services. In the app this includes email, a customer profile (birth year and username), saved clinics, and optional hormone/vitality logs.',
+        '• We collect only what we need to operate the app, personalize your experience, and provide requested services. In the app this includes email, a customer profile (nickname, birth year, and username), saved clinics, optional tracking preferences (such as a testosterone goal), and optional hormone/vitality logs.',
+        '• If you sign in with Apple or Google, we receive your email address and, if you allow it, your name from that provider. We never receive your Apple or Google password.',
         '• We do not sell personal information for money and we do not share personal information for cross-context behavioral advertising in the app. If that ever changes, we will provide a clear opt-out and update this Policy.',
         '• If you become a patient, your clinical records are handled under HIPAA and CMIA, not under this app policy.',
       ),
@@ -65,16 +66,16 @@ const sections: LegalSection[] = [
       ),
       joinLines(
         'Account and profile details (app)',
-        '• What: Customer profile (birth year, username), saved clinics, and account status.',
+        '• What: Customer profile (nickname, birth year, username), sign-in method, saved clinics, and account status.',
         '• Why: Personalize the app, enable favorites, and support account access.',
-        '• Source: You.',
+        '• Source: You, or Apple or Google when you choose to sign in with them (email address and, if you allow it, your name).',
         '• Disclosed to: Core service providers needed to operate the app (hosting, storage, email).',
         '• Sold or shared: Not sold or shared for cross-context advertising.',
         '• Retention: Until you delete your account or request deletion, plus a limited period for legal/security obligations.',
       ),
       joinLines(
         'Consumer health data (app)',
-        `• What: Hormone tracking logs (testosterone/estradiol, dosage, form factor), ${VITALITY_WORD_LC} scores, mood notes, sleep, stress, weight, and related wellness metrics you choose to enter.`,
+        `• What: Hormone tracking logs (testosterone/estradiol, dosage, form factor), ${VITALITY_WORD_LC} scores, mood notes, sleep, stress, weight, related wellness metrics you choose to enter, and the tracking preferences and goals you set (for example, a total testosterone goal).`,
         '• Why: Provide tracking features, history, and summaries in the app.',
         '• Source: You.',
         '• Disclosed to: Core service providers needed to operate the app (hosting, storage). We do not share health data with advertising partners.',
@@ -206,6 +207,7 @@ const sections: LegalSection[] = [
     title: 'Third-party tools and links',
     paragraphs: [
       'We use trusted vendors for hosting, security, analytics, scheduling, email, texting, and similar functions. We are not responsible for third-party websites or apps, including how they handle privacy. Your use of those services is subject to their policies.',
+      'Sign in with Apple and Sign in with Google are optional. If you use one, that provider confirms your identity and shares your email address (Apple may give us a private relay address instead) and, if you allow it, your name. We use these only to create and secure your account. Signing out of the app also clears your Google sign-in on that device. Apple’s and Google’s own privacy policies govern what they collect.',
     ],
   },
   {

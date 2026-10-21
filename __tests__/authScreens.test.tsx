@@ -6,6 +6,9 @@ import { useAuth } from '@/hooks/useAuth';
 import { TERMS_AND_SERVICES_VERSION } from '@/lib/termsAndServicesContent';
 
 jest.mock('@/hooks/useAuth');
+jest.mock('react-native-safe-area-context', () =>
+  require('react-native-safe-area-context/jest/mock').default,
+);
 jest.mock('expo-linear-gradient', () => {
   const { View } = jest.requireActual('react-native');
   return {
@@ -26,6 +29,7 @@ jest.mock('@/lib/supabase', () => ({
 
 const mockReplace = jest.fn();
 const mockPush = jest.fn();
+let mockSearchParams: Record<string, string> = {};
 
 jest.mock('expo-router', () => ({
   Redirect: () => null,
@@ -34,7 +38,7 @@ jest.mock('expo-router', () => ({
     replace: mockReplace,
     push: mockPush,
   }),
-  useLocalSearchParams: () => ({}),
+  useLocalSearchParams: () => mockSearchParams,
 }));
 
 const mockUseAuth = useAuth as jest.MockedFunction<typeof useAuth>;
@@ -45,12 +49,14 @@ describe('Auth screens', () => {
   beforeEach(() => {
     mockReplace.mockReset();
     mockPush.mockReset();
+    mockSearchParams = {};
     contextValue = {
       status: 'unauthenticated',
       user: null,
       accessToken: null,
       login: jest.fn().mockResolvedValue(undefined),
       register: jest.fn().mockResolvedValue({ requiresVerification: false }),
+      signInWithSocial: jest.fn().mockResolvedValue(undefined),
       resendVerification: jest.fn().mockResolvedValue(undefined),
       logout: jest.fn().mockResolvedValue(undefined),
       refreshSession: jest.fn().mockResolvedValue(undefined),
@@ -112,6 +118,29 @@ describe('Auth screens', () => {
 
     fireEvent.press(getByTestId('login-password-toggle'));
     expect(getByPlaceholderText('••••••••').props.secureTextEntry).toBe(true);
+  });
+
+  it('puts Forgot password beside the password label and drops the resend link', () => {
+    const { getByTestId, getByText, queryByText } = render(<LoginScreen />);
+
+    fireEvent.press(getByTestId('login-welcome-signin'));
+
+    expect(getByText('Forgot password?')).toBeTruthy();
+    // Resend lives on the register, verification-sent, and verify screens instead.
+    expect(queryByText('Resend verification email')).toBeNull();
+  });
+
+  it('offers resend verification only when sign-in fails on an unconfirmed email', async () => {
+    contextValue.login = jest.fn().mockRejectedValue(new Error('Email not confirmed'));
+
+    const { getByPlaceholderText, getByTestId, getByText, findByTestId } = render(<LoginScreen />);
+
+    fireEvent.press(getByTestId('login-welcome-signin'));
+    fireEvent.changeText(getByPlaceholderText('email@address.com'), 'New@Example.com');
+    fireEvent.changeText(getByPlaceholderText('••••••••'), 'Secret123!');
+    fireEvent.press(getByText(/sign in/i));
+
+    expect(await findByTestId('login-resend-verification')).toBeTruthy();
   });
 
   it('validates registration form before submitting', async () => {
@@ -204,50 +233,255 @@ describe('Auth screens', () => {
     expect(getAllByText('Hide')).toHaveLength(2);
   });
 
-  it('moves from profile to username and then redirects to the first assessment', async () => {
-    const createCustomerProfileMock = jest.fn().mockResolvedValue({
-      username: 'swift-otter-1234',
-      name: 'Johnny',
-      birthYear: 1988,
-    });
-
-    contextValue.status = 'authenticated';
-    contextValue.user = {
+  const authenticatedCustomer = (overrides: Record<string, unknown> = {}) =>
+    ({
       id: 'user-1',
       email: 'new@example.com',
       role: 'customer',
+      birthYear: 1988,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       customerProfile: null,
-    } as any;
+      ...overrides,
+    }) as any;
+
+  const previewText = (node: any) => [].concat(node.props.children).join('');
+
+  it('creates the profile from a nickname and goes straight to the assessment', async () => {
+    const createCustomerProfileMock = jest.fn().mockResolvedValue({
+      username: 'ironhorse_44920',
+      name: 'Ironhorse',
+      birthYear: 1988,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+
+    contextValue.status = 'authenticated';
+    contextValue.user = authenticatedCustomer();
     contextValue.createCustomerProfile = createCustomerProfileMock as any;
 
-    const { getByPlaceholderText, getByText, getByTestId, findByText } = render(<OnboardingScreen />);
+    const { getByTestId, getByPlaceholderText, queryByTestId, queryByText } = render(
+      <OnboardingScreen />,
+    );
 
-    fireEvent.changeText(getByPlaceholderText('John Doe'), 'Johnny');
-    fireEvent.changeText(getByPlaceholderText('1990'), '1988');
-    fireEvent.press(getByText('Continue'));
+    // Age was verified at sign-up, so onboarding must not ask for it again.
+    expect(queryByTestId('onboarding-birth-year-input')).toBeNull();
+    expect(previewText(getByTestId('onboarding-username-preview'))).toBe('—');
+    expect(getByPlaceholderText('No_real_names')).toBeTruthy();
+    expect(queryByText(/Please don.t use your real first name/i)).toBeNull();
+
+    fireEvent.changeText(getByTestId('onboarding-nickname-input'), 'Ironhorse');
+
+    expect(previewText(getByTestId('onboarding-username-preview'))).toMatch(
+      /^@ironhorse_\d{5}$/,
+    );
+
+    fireEvent.press(getByTestId('onboarding-start-first-assessment'));
 
     await waitFor(() =>
       expect(createCustomerProfileMock).toHaveBeenCalledWith({
-        name: 'Johnny',
+        name: 'Ironhorse',
         birthYear: 1988,
+        username: expect.stringMatching(/^ironhorse_\d{5}$/),
       }),
     );
 
-    expect(await findByText('@swift-otter-1234')).toBeTruthy();
-    expect(mockReplace).not.toHaveBeenCalled();
-    fireEvent.press(getByTestId('onboarding-continue-username'));
-    expect(await findByText('Ready to get started?')).toBeTruthy();
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith({
+        pathname: '/(tabs)/t-log',
+        params: {
+          logType: 'vitality',
+          start: 'assessment',
+          onboarding: 'first-assessment',
+          returnTo: '/(tabs)',
+        },
+      }),
+    );
+  });
+
+  it('automatically rerolls and retries a duplicate generated username', async () => {
+    const createCustomerProfileMock = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('Username is already in use. Try another generated name.'))
+      .mockResolvedValueOnce({ username: 'ironhorse_50000' });
+    contextValue.status = 'authenticated';
+    contextValue.user = authenticatedCustomer();
+    contextValue.createCustomerProfile = createCustomerProfileMock as any;
+
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.5);
+    try {
+      const { getByTestId } = render(<OnboardingScreen />);
+      fireEvent.changeText(getByTestId('onboarding-nickname-input'), 'Ironhorse');
+      fireEvent.press(getByTestId('onboarding-start-first-assessment'));
+
+      await waitFor(() => expect(createCustomerProfileMock).toHaveBeenCalledTimes(2));
+      expect(createCustomerProfileMock).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ username: 'ironhorse_00000' }),
+      );
+      expect(createCustomerProfileMock).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ username: 'ironhorse_50000' }),
+      );
+    } finally {
+      randomSpy.mockRestore();
+    }
+  });
+
+  it('generates a valid nickname and five-digit username from an empty field', async () => {
+    contextValue.status = 'authenticated';
+    contextValue.user = authenticatedCustomer();
+
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0);
+    try {
+      const { getByTestId } = render(<OnboardingScreen />);
+
+      fireEvent.press(getByTestId('onboarding-regenerate-username'));
+
+      expect(getByTestId('onboarding-nickname-input').props.value).toBe('bold_bear');
+      expect(previewText(getByTestId('onboarding-username-preview'))).toBe(
+        '@bold_bear_00000',
+      );
+    } finally {
+      randomSpy.mockRestore();
+    }
+  });
+
+  it('accepts a one-letter nickname without showing an error', async () => {
+    const createCustomerProfileMock = jest.fn().mockResolvedValue({ username: 'a_12345' });
+    contextValue.status = 'authenticated';
+    contextValue.user = authenticatedCustomer();
+    contextValue.createCustomerProfile = createCustomerProfileMock as any;
+
+    const { getByTestId, queryByText } = render(<OnboardingScreen />);
+
+    fireEvent.changeText(getByTestId('onboarding-nickname-input'), 'a');
+    expect(queryByText('Only letters and underscores are permitted.')).toBeNull();
+
     fireEvent.press(getByTestId('onboarding-start-first-assessment'));
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({
-      pathname: '/(tabs)/t-log',
-      params: {
-        logType: 'vitality',
-        start: 'assessment',
-        onboarding: 'first-assessment',
-        returnTo: '/(tabs)',
+    await waitFor(() => expect(createCustomerProfileMock).toHaveBeenCalled());
+  });
+
+  it('rejects nickname characters other than letters and underscores', async () => {
+    const createCustomerProfileMock = jest.fn();
+    contextValue.status = 'authenticated';
+    contextValue.user = authenticatedCustomer();
+    contextValue.createCustomerProfile = createCustomerProfileMock as any;
+
+    const { getByTestId, findByText, queryByText } = render(<OnboardingScreen />);
+
+    expect(queryByText('Only letters and underscores are permitted.')).toBeNull();
+    fireEvent.changeText(getByTestId('onboarding-nickname-input'), '1');
+    expect(queryByText('Only letters and underscores are permitted.')).toBeNull();
+
+    fireEvent.changeText(getByTestId('onboarding-nickname-input'), 'nickname_12345');
+
+    expect(
+      await findByText('Only letters and underscores are permitted.'),
+    ).toBeTruthy();
+
+    fireEvent.press(getByTestId('onboarding-start-first-assessment'));
+    expect(createCustomerProfileMock).not.toHaveBeenCalled();
+  });
+
+  it('asks for a birth year only when sign-up did not capture one', async () => {
+    const createCustomerProfileMock = jest.fn().mockResolvedValue({
+      username: 'ironhorse_44920',
+      name: 'Ironhorse',
+      birthYear: 1988,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    contextValue.status = 'authenticated';
+    contextValue.user = authenticatedCustomer({ birthYear: null });
+    contextValue.createCustomerProfile = createCustomerProfileMock as any;
+
+    const { getByTestId } = render(<OnboardingScreen />);
+
+    fireEvent.changeText(getByTestId('onboarding-nickname-input'), 'Ironhorse');
+
+    // Without a sign-up birth year the profile call would be rejected, so the
+    // fallback field appears and gates the CTA.
+    fireEvent.press(getByTestId('onboarding-start-first-assessment'));
+    expect(createCustomerProfileMock).not.toHaveBeenCalled();
+
+    fireEvent.changeText(getByTestId('onboarding-birth-year-input'), '1988');
+    fireEvent.press(getByTestId('onboarding-start-first-assessment'));
+
+    await waitFor(() =>
+      expect(createCustomerProfileMock).toHaveBeenCalledWith({
+        name: 'Ironhorse',
+        birthYear: 1988,
+        username: expect.stringMatching(/^ironhorse_\d{5}$/),
+      }),
+    );
+  });
+
+  it('rehearses initial onboarding without overwriting an existing username', async () => {
+    mockSearchParams = { preview: '1', returnTo: '/(tabs)/more' };
+    const createCustomerProfileMock = jest.fn();
+    contextValue.status = 'authenticated';
+    contextValue.user = authenticatedCustomer({
+      customerProfile: {
+        username: 'ironhorse-2200',
+        name: 'Ironhorse',
+        birthYear: 1988,
       },
-    }));
+    });
+    contextValue.createCustomerProfile = createCustomerProfileMock as any;
+
+    const { getByTestId } = render(<OnboardingScreen />);
+
+    // The form is normally hidden once a profile exists; the dev flag forces it.
+    fireEvent.changeText(getByTestId('onboarding-nickname-input'), 'Ironhorse');
+    fireEvent.press(getByTestId('onboarding-start-first-assessment'));
+
+    // The profile endpoint upserts, so rehearsing must not re-create it.
+    expect(createCustomerProfileMock).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith({
+        pathname: '/(tabs)/t-log',
+        params: {
+          logType: 'vitality',
+          start: 'assessment',
+          onboarding: 'first-assessment',
+          returnTo: '/(tabs)/more',
+        },
+      }),
+    );
+  });
+
+  it('skips the nickname step when the profile already exists', async () => {
+    const createCustomerProfileMock = jest.fn();
+    contextValue.status = 'authenticated';
+    contextValue.user = authenticatedCustomer({
+      email: 'returning@example.com',
+      customerProfile: {
+        username: 'ironhorse-2200',
+        name: 'Ironhorse',
+        birthYear: 1988,
+      },
+    });
+    contextValue.createCustomerProfile = createCustomerProfileMock as any;
+
+    const { findByText, getByTestId, queryByTestId } = render(<OnboardingScreen />);
+
+    expect(await findByText('@ironhorse-2200')).toBeTruthy();
+    expect(queryByTestId('onboarding-nickname-input')).toBeNull();
+    expect(mockReplace).not.toHaveBeenCalled();
+
+    fireEvent.press(getByTestId('onboarding-start-first-assessment'));
+    expect(createCustomerProfileMock).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith({
+        pathname: '/(tabs)/t-log',
+        params: {
+          logType: 'vitality',
+          start: 'assessment',
+          onboarding: 'first-assessment',
+          returnTo: '/(tabs)',
+        },
+      }),
+    );
   });
 });

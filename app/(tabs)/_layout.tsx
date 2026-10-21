@@ -40,7 +40,8 @@ export default function TabLayout() {
     Boolean(user?.customerProfile) &&
     Boolean(accessToken);
   const onboardingLogsQuery = useQuery({
-    queryKey: ['onboarding-vitality-completion', accessToken],
+    // Same key and fetcher as Home and Trends, so launch downloads the log history once.
+    queryKey: ['vitality-logs', accessToken],
     enabled: shouldCheckOnboarding,
     queryFn: () => hormoneLogsApi.listMineAll(accessToken as string),
     staleTime: 30_000,
@@ -63,12 +64,15 @@ export default function TabLayout() {
   const isWebMobile = Platform.OS === 'web' && width < 768;
   const showTabLabels = Platform.OS !== 'web' || isWebMobile;
   const iosBottomPadding = Math.max(2, insets.bottom - 1);
+  // Edge-to-edge Android draws under the system nav bar (permanent with 3-button
+  // navigation); a flat 8 left the tab labels beneath it, so pad the full inset.
+  const androidBottomPadding = Math.max(8, insets.bottom);
   const baseTabBarStyle = {
     backgroundColor: palette.backgroundElevated,
     borderTopColor: palette.border,
     minHeight: 68,
     paddingHorizontal: 16,
-    paddingBottom: Platform.OS === 'ios' ? iosBottomPadding : 8,
+    paddingBottom: Platform.select({ ios: iosBottomPadding, android: androidBottomPadding, default: 8 }),
     paddingTop: Platform.OS === 'ios' ? 4 : 5,
     shadowColor: palette.shadow,
     shadowOpacity: 0.24,
@@ -104,6 +108,9 @@ export default function TabLayout() {
       <NavBar />
       <Tabs
       screenOptions={{
+        // Hidden tabs stay mounted; freezing them stops off-screen re-renders
+        // (T-Log, Home) on every auth, theme or query-cache update.
+        freezeOnBlur: true,
         tabBarActiveTintColor: palette.accent,
         tabBarActiveBackgroundColor: undefined,
         tabBarInactiveTintColor: palette.textMuted,

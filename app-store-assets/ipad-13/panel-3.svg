@@ -9,6 +9,6 @@
   <text x="1032" y="282" text-anchor="middle" fill="#fffdf5" font-family="Arial, Helvetica, sans-serif" font-size="106" font-weight="800">CHECK IN. TAKE CONTROL.</text>
   <text x="1032" y="402" text-anchor="middle" fill="#c9d2c6" font-family="Arial, Helvetica, sans-serif" font-size="42">Private. Guided. Built around you.</text>
   <rect x="236" y="526" width="1592" height="2108" rx="82" fill="#050906" filter="url(#shadow)"/>
-  <image href="/Users/developer1/Desktop/Simulator Screenshot - iPad Pro 13-inch (M4) (16GB) - 2026-07-30 at 09.10.02.png" x="258" y="548" width="1548" height="2064" clip-path="url(#screen)"/>
+  <image href="sources/panel-03.png" x="258" y="548" width="1548" height="2064" clip-path="url(#screen)"/>
   <rect x="258" y="548" width="1548" height="2064" rx="60" fill="none" stroke="#8fd58b" stroke-opacity=".32" stroke-width="4"/>
 </svg>

@@ -13,13 +13,17 @@ import {
 import { Link, Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Eye, EyeOff } from 'lucide-react-native';
 import { useAuth } from '@/hooks/useAuth';
+import { toUserFacingError } from '@/lib/api/client';
 import { resolveReturnTo } from '@/lib/returnTo';
 import { CustomerProfileRequiredError } from '@/providers/AuthProvider';
-import { TRADEMARK_NAME, VITALITY_WORD } from '@/lib/branding';
+import { BRAND_DISPLAY_NAME, TRADEMARK_NAME } from '@/lib/branding';
+import { SocialSignInButtons } from '@/components/auth/SocialSignInButtons';
+import { SocialSignInCancelledError, type SocialProvider } from '@/lib/auth/socialSignIn';
+import { handleSocialSignInFailure } from '@/lib/auth/socialSignInErrors';
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { status, user, login } = useAuth();
+  const { status, user, login, signInWithSocial } = useAuth();
   const params = useLocalSearchParams<{ returnTo?: string }>();
   // Sign-up-first: new visitors see the create-account welcome view; existing
   // users tap "Sign In" to reveal the credentials form.
@@ -29,11 +33,8 @@ export default function LoginScreen() {
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const trimmedEmail = email.trim().toLowerCase();
-  const resendHref = {
-    pathname: '/(auth)/resend-verification' as const,
-    params: trimmedEmail ? { email: trimmedEmail } : undefined,
-  };
+  // Supabase rejects an unconfirmed address with "Email not confirmed".
+  const needsVerification = /not confirmed|unverified/i.test(error);
 
   const safeReturnTo = useMemo(() => resolveReturnTo(params.returnTo), [params.returnTo]);
   const onboardingHref = useMemo(
@@ -71,7 +72,7 @@ export default function LoginScreen() {
       await login({ email: normalizedEmail, password });
       router.replace(safeReturnTo as any);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unable to sign in right now.';
+      const message = toUserFacingError(err, 'Unable to sign in right now.');
       const isProfileError =
         err instanceof CustomerProfileRequiredError ||
         (err instanceof Error && err.message?.toLowerCase().includes('customer profile required'));
@@ -83,6 +84,33 @@ export default function LoginScreen() {
       }
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSocialSignIn = async (provider: SocialProvider) => {
+    setError('');
+    try {
+      await signInWithSocial(provider);
+      router.replace(safeReturnTo as any);
+    } catch (err) {
+      // Backing out of the provider sheet is a deliberate choice, not a failure. This has
+      // to be handled here rather than only in SocialSignInButtons, because this catch
+      // swallows the error before the component ever sees it.
+      if (err instanceof SocialSignInCancelledError) {
+        return;
+      }
+      // A provider gives us no birth year, so first-time users land on onboarding
+      // exactly as they would after an email sign-up.
+      const isProfileError =
+        err instanceof CustomerProfileRequiredError ||
+        (err instanceof Error && err.message?.toLowerCase().includes('customer profile required'));
+      if (isProfileError) {
+        router.replace(onboardingHref as any);
+        return;
+      }
+      // Show plain language; send the real cause (e.g. "Unacceptable audience in
+      // id_token") to the backend log, where it is actionable, instead of to the user.
+      setError(handleSocialSignInFailure(err, provider));
     }
   };
 
@@ -115,7 +143,7 @@ export default function LoginScreen() {
           <View style={styles.cardShell}>
             <View style={styles.headingBlock}>
               <Text style={styles.kicker}>{TRADEMARK_NAME}</Text>
-              <Text style={styles.title}>{`First ${VITALITY_WORD} Score?`}</Text>
+              <Text style={styles.title}>{`First ${BRAND_DISPLAY_NAME}?`}</Text>
             </View>
 
             <View style={[styles.card, styles.welcomeCard]}>
@@ -143,6 +171,22 @@ export default function LoginScreen() {
               >
                 <Text style={styles.secondaryButtonLabel}>Sign In</Text>
               </Pressable>
+
+              <SocialSignInButtons
+                onSignIn={handleSocialSignIn}
+                onError={setError}
+                disabled={disabled}
+                // This screen renders a fixed light card, regardless of the OS theme.
+                surface="light"
+              />
+
+              {/*
+                The social buttons live in the welcome view, but the only <Text> bound to
+                `error` used to sit in the sign-in form below. A failed provider sign-in
+                therefore set the message and rendered nothing at all -- it looked like the
+                button did nothing. Surface it where the buttons actually are.
+              */}
+              {error ? <Text style={styles.errorText}>{error}</Text> : null}
             </View>
           </View>
         ) : (
@@ -159,6 +203,7 @@ export default function LoginScreen() {
             <View style={styles.fieldBlock}>
               <Text style={styles.label}>Email</Text>
               <TextInput
+                accessibilityLabel="Email"
                 style={styles.input}
                 placeholder="email@address.com"
                 placeholderTextColor="#5F695C"
@@ -171,9 +216,17 @@ export default function LoginScreen() {
             </View>
 
             <View style={styles.fieldBlock}>
-              <Text style={styles.label}>Password</Text>
+              <View style={styles.fieldLabelRow}>
+                <Text style={styles.label}>Password</Text>
+                <Link href="/(auth)/forgot" asChild>
+                  <Pressable accessibilityRole="link" style={styles.helperLinkTarget}>
+                    <Text style={styles.helperLink}>Forgot password?</Text>
+                  </Pressable>
+                </Link>
+              </View>
               <View style={styles.passwordInputRow}>
                 <TextInput
+                  accessibilityLabel="Password"
                   style={styles.passwordInput}
                   placeholder="••••••••"
                   placeholderTextColor="#5F695C"
@@ -198,17 +251,32 @@ export default function LoginScreen() {
                   )}
                 </Pressable>
               </View>
-              <View style={styles.helperStack}>
-                <Link href="/(auth)/forgot">
-                  <Text style={styles.helperLink}>Forgot password?</Text>
-                </Link>
-                <Link href={resendHref}>
-                  <Text style={styles.helperLink}>Resend verification email</Text>
-                </Link>
-              </View>
             </View>
 
-            {error ? <Text style={styles.errorText}>{error}</Text> : null}
+            {error ? (
+              <Text accessibilityLiveRegion="polite" role="alert" style={styles.errorText}>
+                {error}
+              </Text>
+            ) : null}
+            {/* The standing resend link moved off this screen; bring it back only
+                when it's the fix for the error the user just hit. */}
+            {needsVerification ? (
+              <Link
+                href={{
+                  pathname: '/(auth)/resend-verification',
+                  params: email.trim() ? { email: email.trim().toLowerCase() } : undefined,
+                }}
+                asChild
+              >
+                <Pressable
+                  accessibilityRole="link"
+                  style={styles.helperLinkTarget}
+                  testID="login-resend-verification"
+                >
+                  <Text style={styles.helperLink}>Resend verification email</Text>
+                </Pressable>
+              </Link>
+            ) : null}
 
             <Pressable
               disabled={disabled}
@@ -320,6 +388,13 @@ const styles = StyleSheet.create({
   fieldBlock: {
     gap: 6,
   },
+  fieldLabelRow: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
   label: {
     fontSize: 16,
     fontWeight: '700',
@@ -331,7 +406,7 @@ const styles = StyleSheet.create({
     width: '100%',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#C9C2B1',
+    borderColor: '#857B66',
     backgroundColor: '#fff',
     paddingHorizontal: 16,
     paddingVertical: 12,
@@ -342,7 +417,7 @@ const styles = StyleSheet.create({
     width: '100%',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#C9C2B1',
+    borderColor: '#857B66',
     backgroundColor: '#fff',
     paddingLeft: 16,
     paddingRight: 12,
@@ -359,12 +434,15 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingLeft: 12,
   },
-  helperStack: {
-    alignItems: 'flex-start',
-    gap: 8,
+  // Padding on nested link text is ignored on native, so the 44pt tap target
+  // comes from a Pressable wrapper instead.
+  helperLinkTarget: {
+    minHeight: 44,
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
   },
   helperLink: {
-    fontSize: 16,
+    fontSize: 15,
     color: '#3C6B3C',
     fontWeight: '700',
     lineHeight: 22,

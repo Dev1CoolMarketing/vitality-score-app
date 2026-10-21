@@ -14,6 +14,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import DatePicker from "react-native-ui-datepicker";
 import dayjs from "dayjs";
 import DoseLogStepOne from "@/components/dose-log/DoseLogStepOne";
@@ -76,7 +77,9 @@ import {
 import { darkPalette, lightPalette, type AppPalette } from "@/lib/theme/appTheme";
 import { useAppTheme } from "@/hooks/useAppTheme";
 import { SHEET_MAX_WIDTH, WIDE_CONTENT_MAX_WIDTH } from "@/styles/layout";
-import { resolveReturnTo } from "@/lib/returnTo";
+import OnboardingFeatureWalkthroughModal from "@/components/auth/OnboardingFeatureWalkthroughModal";
+import OnboardingPreferencesModal from "@/components/vitality/OnboardingPreferencesModal";
+import { useModalHandoff } from "@/hooks/useModalHandoff";
 const moodLabels = buildSliderDescriptorMap(
   doseMoodSliderCopy.selectedDescriptors,
   doseMoodSliderCopy.scoreOffset,
@@ -91,6 +94,8 @@ const vitalityHowItWorksBullets = [
 
 
 const pad2 = (value: number) => String(value).padStart(2, "0");
+
+type OnboardingModal = "preferences" | "walkthrough";
 
 const defaultVitalityPreferences: VitalityTrackingPreferences = {
   includeTestosterone: false,
@@ -253,12 +258,10 @@ export default function TLogScreen() {
     logType: logTypeParam,
     start: startParam,
     onboarding: onboardingParam,
-    returnTo: returnToParam,
   } = useLocalSearchParams<{
     logType?: string;
     start?: string;
     onboarding?: string;
-    returnTo?: string;
   }>();
   const directVitalityAssessmentRequested = (() => {
     const rawLogType = Array.isArray(logTypeParam) ? logTypeParam[0] : logTypeParam;
@@ -269,9 +272,6 @@ export default function TLogScreen() {
     const raw = Array.isArray(onboardingParam) ? onboardingParam[0] : onboardingParam;
     return raw === "first-assessment";
   })();
-  const [onboardingReturnTo] = useState(() =>
-    resolveReturnTo(Array.isArray(returnToParam) ? returnToParam[0] : returnToParam),
-  );
   const { accessToken, status } = useAuth();
   const { pushLogin } = useLoginRedirect();
   const queryClient = useQueryClient();
@@ -293,10 +293,12 @@ export default function TLogScreen() {
   const [directVitalityFlowActive, setDirectVitalityFlowActive] = useState(
     directVitalityAssessmentRequested,
   );
-  const [firstAssessmentOnboardingFlow] = useState(
+  const [firstAssessmentOnboardingFlow, setFirstAssessmentOnboardingFlow] = useState(
     directVitalityAssessmentRequested && firstAssessmentOnboardingRequested,
   );
-  const [onboardingCompleteVisible, setOnboardingCompleteVisible] = useState(false);
+  const [onboardingPreferencesOpen, setOnboardingPreferencesOpen] = useState(false);
+  const [savingOnboardingPreferences, setSavingOnboardingPreferences] = useState(false);
+  const [onboardingWalkthroughVisible, setOnboardingWalkthroughVisible] = useState(false);
   const [insightLogs, setInsightLogs] = useState<HormoneLog[]>([]);
   const [energyScores, setEnergyScores] = useState<EnergyScores>(() =>
     buildEmptyEnergyScores(),
@@ -855,12 +857,61 @@ export default function TLogScreen() {
     router.replace("/(tabs)");
   };
 
+  /**
+   * The first-run modals (check-in → preferences → walkthrough) hand off one at
+   * a time: opening the next in the same render as closing the last stranded an
+   * invisible modal over the screen on iOS. See useModalHandoff.
+   */
+  const openOnboardingModal = useCallback((modal: OnboardingModal) => {
+    if (modal === "preferences") {
+      setOnboardingPreferencesOpen(true);
+    } else {
+      setOnboardingWalkthroughVisible(true);
+    }
+  }, []);
+  const {
+    onDismiss: openPendingOnboardingModal,
+    queue: queueOnboardingModal,
+  } = useModalHandoff(openOnboardingModal);
+
+  /**
+   * First run skips optional tracking inside the assessment, so it's collected
+   * here instead — once the score has been seen and before the walkthrough.
+   */
+  const saveOnboardingPreferences = async (
+    preferences: VitalityTrackingPreferences,
+  ) => {
+    const previous = vitalityPreferences;
+    setVitalityPreferences({ ...vitalityPreferences, ...preferences });
+    setSavingOnboardingPreferences(true);
+    try {
+      if (accessToken) {
+        await customersApi.updateVitalityPreferences(accessToken, preferences);
+      }
+    } catch (err) {
+      console.warn("[t-log] failed to save onboarding preferences", err);
+      setVitalityPreferences(previous);
+    } finally {
+      setSavingOnboardingPreferences(false);
+      setOnboardingPreferencesOpen(false);
+      queueOnboardingModal("walkthrough");
+    }
+  };
+
+  const skipOnboardingPreferences = () => {
+    setOnboardingPreferencesOpen(false);
+    queueOnboardingModal("walkthrough");
+  };
+
   const closeCompletedVitalityFlow = () => {
     setVitalityResultData(null);
     if (firstAssessmentOnboardingFlow) {
+      // This tab stays mounted after onboarding, so clear the mount-time flag or
+      // the next assessment on this screen would replay the first-run modals.
+      setFirstAssessmentOnboardingFlow(false);
       resetCheckInState();
       setFormOpen(false);
-      setOnboardingCompleteVisible(true);
+      queueOnboardingModal("preferences");
       return;
     }
     if (directVitalityFlowActive) {
@@ -1240,9 +1291,6 @@ export default function TLogScreen() {
       // The Home widgets (latest T goal bar, vitality hero) and the Trends tab
       // read from this query; without invalidation they keep the pre-save cache.
       void queryClient.invalidateQueries({ queryKey: ["vitality-logs"] });
-      void queryClient.invalidateQueries({
-        queryKey: ["onboarding-vitality-completion", accessToken],
-      });
       if (logType === "vitality" && vitalitySummary) {
         // The log is already persisted above; stay in the flow modal and show
         // the success screen in place instead of closing it.
@@ -1397,13 +1445,22 @@ export default function TLogScreen() {
           visible={formOpen}
           transparent
           animationType="slide"
+          onDismiss={openPendingOnboardingModal}
           onRequestClose={
             logType === "vitality" && directVitalityFlowActive
               ? closeDirectVitalityAssessment
               : closeCheckIn
           }
         >
-          <View style={styles.checkinOverlay}>
+          {/*
+            An RN <Modal> is a separate native root on Android (DialogRootViewGroup, in its
+            own Window), and RNGH delivers touches through RNGestureHandlerRootView. The
+            app-level root in _layout.tsx sits outside this Window, so gestures inside the
+            modal never receive MotionEvents -- the vitality meter was undraggable on
+            Android while working on iOS, where recognizers attach directly to the view and
+            no root is required. Giving the modal its own gesture root fixes that.
+          */}
+          <GestureHandlerRootView style={styles.checkinOverlay}>
             {vitalityResultData ? (
               <View style={styles.vitalityScreenFrame}>
                 <VitalitySuccessScreen
@@ -1749,7 +1806,7 @@ export default function TLogScreen() {
                 </View>
               </View>
             ) : null}
-          </View>
+          </GestureHandlerRootView>
         </Modal>
       </ScrollView>
       <Modal
@@ -1797,32 +1854,25 @@ export default function TLogScreen() {
           </View>
         </View>
       </Modal>
-      <Modal
-        animationType="fade"
-        onRequestClose={() => undefined}
-        transparent
-        visible={onboardingCompleteVisible}
-      >
-        <View style={styles.calendarInfoOverlay}>
-          <View style={[styles.calendarInfoCard, styles.modalWide]}>
-            <Text style={styles.sectionTitle}>Your first assessment is complete</Text>
-            <Text style={styles.bodySubtle}>
-              Your profile and first {TRADEMARK_NAME} are ready. You can now explore the app.
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                setOnboardingCompleteVisible(false);
-                router.replace(onboardingReturnTo as any);
-              }}
-              style={styles.primaryButton}
-              testID="onboarding-complete-continue"
-            >
-              <Text style={styles.primaryLabel}>Continue to app</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+      <OnboardingPreferencesModal
+        initialPreferences={vitalityPreferences}
+        onDismiss={openPendingOnboardingModal}
+        onSave={saveOnboardingPreferences}
+        onSkip={skipOnboardingPreferences}
+        saving={savingOnboardingPreferences}
+        visible={onboardingPreferencesOpen}
+      />
+      <OnboardingFeatureWalkthroughModal
+        onFinish={() => {
+          setOnboardingWalkthroughVisible(false);
+          // Stay on this screen. Navigating to returnTo here races the
+          // onboarding gate in (tabs)/_layout, which can still hold the
+          // pre-save log list and bounce the user back into the assessment.
+          // Dropping the one-shot deep-link params keeps it from relaunching.
+          router.replace("/t-log");
+        }}
+        visible={onboardingWalkthroughVisible}
+      />
     </>
   );
 }

@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Link, Redirect, useRouter } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
 import { TERMS_AND_SERVICES_VERSION } from '@/lib/termsAndServicesContent';
@@ -18,6 +19,7 @@ import { TRADEMARK_NAME } from '@/lib/branding';
 
 export default function RegisterScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { status, register } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -130,17 +132,26 @@ export default function RegisterScreen() {
     }
   };
 
+  // iOS: the ScrollView insets itself and scrolls the focused field above the keyboard.
+  // Android (edge-to-edge) ignores adjustResize, so pad instead; the offset covers the root
+  // SafeAreaView's top inset, which the keyboard math otherwise misses. Edge-to-edge also
+  // draws under the Android nav bar, and KAV's padding replaces the page's bottom padding,
+  // so the scroll content clears the nav bar itself.
   return (
     <KeyboardAvoidingView
       style={styles.page}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={0}
+      behavior={Platform.OS === 'android' ? 'padding' : undefined}
+      keyboardVerticalOffset={insets.top}
     >
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          Platform.OS === 'android' && { paddingBottom: 24 + insets.bottom },
+        ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets
       >
         <View style={styles.closeRow}>
           <Pressable

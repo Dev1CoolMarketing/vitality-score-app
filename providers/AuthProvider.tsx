@@ -18,10 +18,17 @@ import {
   getSupabaseClient,
   getSupabaseInitErrorMessage,
   getSupabaseUserFacingErrorMessage,
+  requireSupabaseClient,
 } from '@/lib/supabase';
 import { clearCurrentPushToken, getCurrentPushToken } from '@/lib/pushNotificationSession';
 import { getTraceErrorDetails, recordStartupTrace } from '@/lib/startupTrace';
 import { clearTokens, readTokens, saveTokens, StoredTokens } from '@/lib/storage/tokenStorage';
+import {
+  signInWithProvider,
+  signOutFromProviders,
+  type SocialProvider,
+} from '@/lib/auth/socialSignIn';
+import { TERMS_AND_SERVICES_VERSION } from '@/lib/termsAndServicesContent';
 
 type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
 
@@ -31,6 +38,7 @@ interface AuthContextValue {
   accessToken: string | null;
   login: (payload: LoginRequest, options?: { name?: string; birthYear?: number }) => Promise<void>;
   register: (payload: RegisterCustomerRequest) => Promise<{ requiresVerification: boolean }>;
+  signInWithSocial: (provider: SocialProvider) => Promise<void>;
   resendVerification: (email: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshSession: () => Promise<void>;
@@ -40,6 +48,7 @@ interface AuthContextValue {
   createCustomerProfile: (payload: {
     name: string;
     birthYear: number;
+    username?: string;
   }) => Promise<CustomerProfileMutationResponse>;
   regenerateCustomerUsername: () => Promise<CustomerProfileRecord>;
 }
@@ -605,6 +614,71 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [applyNativeSession, applyWebSession, isWeb],
   );
 
+  /**
+   * Apple / Google sign-in.
+   *
+   * Two things this has to get right that password sign-in gets for free:
+   *
+   * 1. Terms acceptance. The register screen collects it; a provider sheet does not. The
+   *    login screen states that continuing accepts the terms, and we record that here by
+   *    writing it to the Supabase user metadata the backend already reads. The session
+   *    minted by signInWithIdToken predates that write, so we refresh to get a token that
+   *    actually carries it before calling /auth/me.
+   * 2. Apple's name. It is returned on the FIRST authorization only -- never again -- so
+   *    if we do not persist it now it is gone for good.
+   */
+  const signInWithSocial = useCallback(
+    async (provider: SocialProvider) => {
+      const { session, fullName } = await signInWithProvider(provider);
+
+      const supabase = requireSupabaseClient();
+      const metadata = (session.user?.user_metadata ?? {}) as Record<string, unknown>;
+      const patch: Record<string, unknown> = {};
+
+      if (!metadata.terms_version || !metadata.terms_accepted_at) {
+        patch.terms_version = TERMS_AND_SERVICES_VERSION;
+        patch.terms_accepted_at = new Date().toISOString();
+      }
+      if (fullName && !metadata.full_name && !metadata.first_name) {
+        patch.full_name = fullName;
+      }
+
+      let activeSession = session;
+      if (Object.keys(patch).length > 0) {
+        // auth-js RETURNS AuthError subclasses but THROWS on non-auth failures (network,
+        // JSON). An uncaught throw here would abort a sign-in that already succeeded at
+        // Supabase, leaving the user logged out with an opaque error. The metadata write
+        // is best-effort; the session from signInWithIdToken is already usable.
+        const { error: updateError } = await supabase.auth
+          .updateUser({ data: patch })
+          .catch((thrown: unknown) => ({ error: thrown as { message?: string } }));
+        if (updateError) {
+          // Terms acceptance is a compliance record, so a failure to write it must not be
+          // silent even though it does not block sign-in.
+          recordStartupTrace('social_terms_metadata_failed', {
+            provider,
+            reason: (updateError as { message?: string })?.message ?? 'unknown',
+          });
+        }
+        if (!updateError) {
+          const { data: refreshed } = await supabase.auth
+            .refreshSession()
+            .catch(() => ({ data: null }));
+          if (refreshed?.session) {
+            activeSession = refreshed.session;
+          }
+        }
+      }
+
+      const profile = await authApi.me(activeSession.access_token);
+      await applyNativeSession(activeSession, profile);
+      if (!profile.customerProfile) {
+        throw new CustomerProfileRequiredError();
+      }
+    },
+    [applyNativeSession],
+  );
+
   const resendVerification = useCallback(
     async (email: string) => {
       const normalizedEmail = email.trim().toLowerCase();
@@ -640,6 +714,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     const pushToken = getCurrentPushToken();
+    // Clear the Google session too, otherwise the next sign-in silently reuses the same
+    // account instead of showing the picker -- confusing on a shared device.
+    await signOutFromProviders();
 
     if (isWeb) {
       try {
@@ -692,13 +769,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [loadCustomerData, state.accessToken, state.status, state.user]);
 
   const createCustomerProfile = useCallback(
-    async (payload: { name: string; birthYear: number }) => {
+    async (payload: { name: string; birthYear: number; username?: string }) => {
       if (state.status !== 'authenticated' || !state.accessToken) {
         throw new Error('Login required');
       }
       const response = await customersApi.createProfile(state.accessToken, {
         name: payload.name.trim(),
         birthYear: payload.birthYear,
+        ...(payload.username ? { username: payload.username } : {}),
       });
       await loadCustomerData(state.accessToken, state.user, { force: true });
       return response;
@@ -736,6 +814,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       accessToken: state.accessToken,
       login,
       register,
+      signInWithSocial,
       resendVerification,
       logout,
       refreshSession,
@@ -756,6 +835,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       state.status,
       state.user,
       register,
+      signInWithSocial,
       toggleFavorite,
       createCustomerProfile,
       regenerateCustomerUsername,

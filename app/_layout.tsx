@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Text, TextInput, Animated, View, Platform } from 'react-native';
 import { AppErrorBoundary } from '@/components/AppErrorBoundary';
 import { AppUpdateController } from '@/components/AppUpdateController';
@@ -74,30 +74,33 @@ function RootLayoutContent({
   titleLayout,
 }: RootLayoutContentProps) {
   const { palette, resolvedTheme } = useAppTheme();
-  const navTheme =
-    resolvedTheme === 'dark'
-      ? {
-          ...DarkTheme,
-          colors: {
-            ...DarkTheme.colors,
-            background: palette.background,
-            card: palette.backgroundElevated,
-            border: palette.border,
-            text: palette.text,
-            primary: palette.accent,
+  const navTheme = useMemo(
+    () =>
+      resolvedTheme === 'dark'
+        ? {
+            ...DarkTheme,
+            colors: {
+              ...DarkTheme.colors,
+              background: palette.background,
+              card: palette.backgroundElevated,
+              border: palette.border,
+              text: palette.text,
+              primary: palette.accent,
+            },
+          }
+        : {
+            ...DefaultTheme,
+            colors: {
+              ...DefaultTheme.colors,
+              background: palette.background,
+              card: palette.backgroundElevated,
+              border: palette.border,
+              text: palette.text,
+              primary: palette.accent,
+            },
           },
-        }
-      : {
-          ...DefaultTheme,
-          colors: {
-            ...DefaultTheme.colors,
-            background: palette.background,
-            card: palette.backgroundElevated,
-            border: palette.border,
-            text: palette.text,
-            primary: palette.accent,
-          },
-        };
+    [palette, resolvedTheme],
+  );
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -219,10 +222,17 @@ function RootLayoutContent({
                             <Animated.View
                               style={{
                                 height: BOOT_BAR_HEIGHT,
-                                width: loaderProgress.interpolate({
-                                  inputRange: [0, 1],
-                                  outputRange: [0, BOOT_BAR_WIDTH],
-                                }),
+                                width: BOOT_BAR_WIDTH,
+                                // Slide a full-width fill in rather than animating width, so the bar
+                                // runs on the native driver instead of competing with startup JS.
+                                transform: [
+                                  {
+                                    translateX: loaderProgress.interpolate({
+                                      inputRange: [0, 1],
+                                      outputRange: [-BOOT_BAR_WIDTH, 0],
+                                    }),
+                                  },
+                                ],
                                 backgroundColor: palette.accent,
                               }}
                             />
@@ -243,7 +253,7 @@ function RootLayoutContent({
 
 export default function RootLayout() {
   const startupInitRef = useRef(false);
-  const queryClientRef = useRef(new QueryClient());
+  const [queryClient] = useState(() => new QueryClient());
   const disableBootOverlay = process.env.EXPO_PUBLIC_DISABLE_BOOT_OVERLAY === 'true';
   const [bootVisible, setBootVisible] = useState(!disableBootOverlay);
   const bootOpacity = useRef(new Animated.Value(1)).current;
@@ -289,7 +299,7 @@ export default function RootLayout() {
     Animated.timing(loaderProgress, {
       toValue: 1,
       duration: BOOT_LOADER_MS,
-      useNativeDriver: false,
+      useNativeDriver: true,
     }).start(({ finished }) => {
       if (!finished) {
         return;
@@ -331,7 +341,7 @@ export default function RootLayout() {
           bootOpacity={bootOpacity}
           bootVisible={bootVisible}
           loaderProgress={loaderProgress}
-          queryClient={queryClientRef.current}
+          queryClient={queryClient}
           setTitleLayout={setTitleLayout}
           shimmerTranslate={shimmerTranslate}
           titleLayout={titleLayout}

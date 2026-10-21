@@ -255,6 +255,8 @@ const buildActivityDetailMetrics = (
   return metrics;
 };
 
+const NO_TREND_LOGS: HormoneLog[] = [];
+
 export default function TrackingOverview({
   goals = DEFAULT_LIFESTYLE_GOALS,
   onEditDoseLog = () => {},
@@ -306,9 +308,12 @@ export default function TrackingOverview({
       ),
     [logs],
   );
+  // The trend charts only render for variant="trends" (T-Log uses "logs"), so don't
+  // bucket the whole log history into series nothing shows.
+  const trendLogs = showTrendSections ? sortedLogs : NO_TREND_LOGS;
   const breakdownSeries = useMemo(
-    () => buildTrendSeries(sortedLogs, range, 'breakdown'),
-    [range, sortedLogs],
+    () => buildTrendSeries(trendLogs, range, 'breakdown'),
+    [range, trendLogs],
   );
   const trendHasData = useMemo(
     () => getTrendEntryDayCount(breakdownSeries) > 0,
@@ -331,16 +336,16 @@ export default function TrackingOverview({
     [calendarMonth, sortedLogs],
   );
   const breakdownSummary = useMemo(
-    () => getTrendSummaryLabel(sortedLogs, range, 'breakdown'),
-    [range, sortedLogs],
+    () => getTrendSummaryLabel(trendLogs, range, 'breakdown'),
+    [range, trendLogs],
   );
   const sharedRangeSpanLabel = useMemo(
     () => getSharedRangeSpanLabel(range),
     [range],
   );
   const vitalityScoreTrend = useMemo(
-    () => buildVitalityScoreTrendData(sortedLogs, range),
-    [range, sortedLogs],
+    () => buildVitalityScoreTrendData(trendLogs, range),
+    [range, trendLogs],
   );
   const vitalityScoreHasData = useMemo(
     () => getTrendEntryDayCount([vitalityScoreTrend.series]) > 0,
