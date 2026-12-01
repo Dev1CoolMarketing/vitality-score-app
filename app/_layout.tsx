@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Text, TextInput, Animated, View, Platform } from 'react-native';
 import { AppErrorBoundary } from '@/components/AppErrorBoundary';
+import { VITALITY_WORD } from '@/lib/branding';
 import { AppUpdateController } from '@/components/AppUpdateController';
 import { PushNotificationsController } from '@/components/PushNotificationsController';
 import { useAppTheme } from '@/hooks/useAppTheme';
@@ -29,7 +30,8 @@ const BOOT_LOADER_MS = 2500;
 const SHIMMER_DURATION_MS = BOOT_LOADER_MS;
 const BOOT_BAR_WIDTH = 220;
 const BOOT_BAR_HEIGHT = 4;
-const BOOT_TEXT = 'VITALITY';
+// Launch-screen wordmark: "VIGOR" or "VITALITY", matching the app variant.
+const BOOT_TEXT = VITALITY_WORD.toUpperCase();
 const AnimatedLinearGradient = Animated.createAnimatedComponent(LinearGradient);
 const TextWithDefaults = Text as typeof Text & { defaultProps?: { style?: unknown } };
 const TextInputWithDefaults = TextInput as typeof TextInput & { defaultProps?: { style?: unknown } };

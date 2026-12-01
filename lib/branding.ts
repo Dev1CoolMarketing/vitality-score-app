@@ -19,6 +19,12 @@ export const TRADEMARK_NAME: 'Vitality Score' | 'Vigor' = IS_VIGOR ? 'Vigor' : '
 /** The product name as a standalone title, matching the home-screen name. */
 export const BRAND_DISPLAY_NAME: 'Vitality Score' | 'Vigor™' = IS_VIGOR ? 'Vigor™' : 'Vitality Score';
 
+/**
+ * The on-screen title wordmark (header + score card). Vigor's is all caps
+ * ("VIGOR™"); Vitality Score keeps its casing. Not for use mid-sentence.
+ */
+export const BRAND_TITLE: 'Vitality Score™' | 'VIGOR™' = IS_VIGOR ? 'VIGOR™' : 'Vitality Score™';
+
 /** The standalone brand word: "Vitality" or "Vigor". */
 export const VITALITY_WORD = IS_VIGOR ? 'Vigor' : 'Vitality';
 

@@ -25,7 +25,7 @@ import VitalityRingSummary from "@/components/vitality/VitalityRingSummary";
 import VitalityShareCard from "@/components/vitality/VitalityShareCard";
 import VitalityShareConsentModal from "@/components/vitality/VitalityShareConsentModal";
 import { useAppTheme } from "@/hooks/useAppTheme";
-import { TRADEMARK_NAME, VITALITY_WORD } from "@/lib/branding";
+import { BRAND_TITLE, TRADEMARK_NAME, VITALITY_WORD } from "@/lib/branding";
 import { downloadVitalityScoreImage, downloadVitalityScorePdf, emailVitalityScoreImage } from "@/lib/shareVitalityImage";
 import {
   energyLabelMap,
@@ -288,7 +288,7 @@ export default function VitalityScoreHero({
               accessibilityIgnoresInvertColors
             />
             <View style={styles.brandCopy}>
-              <Text style={styles.brandTitle}>{`${TRADEMARK_NAME}™`}</Text>
+              <Text style={styles.brandTitle}>{BRAND_TITLE}</Text>
               <Text style={styles.brandSubtitle}>
                 {hasScore
                   ? (savedAtLabel ?? "Your latest check-in")

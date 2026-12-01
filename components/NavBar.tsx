@@ -8,7 +8,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useLoginRedirect } from '@/hooks/useLoginRedirect';
 import { useNotifications } from '@/hooks/useNotifications';
-import { TRADEMARK_NAME } from '@/lib/branding';
+import { BRAND_TITLE } from '@/lib/branding';
 import { LEGAL_LINKS } from '@/lib/legal';
 import type { AppPalette } from '@/lib/theme/appTheme';
 
@@ -147,7 +147,7 @@ export function NavBar() {
               adjustsFontSizeToFit
               minimumFontScale={0.8}
             >
-              {`${TRADEMARK_NAME}™`}
+              {BRAND_TITLE}
             </Text>
           </Pressable>
         </View>
