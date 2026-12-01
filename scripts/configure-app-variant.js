@@ -15,7 +15,7 @@ const variants = {
     name: 'Vigor',
     displayName: 'Vigor™',
     // Vigor has its own App Store release history, separate from Vitality's.
-    version: '1.0.0',
+    version: '1.0.1',
     scheme: 'vigorscore',
     bundleIdentifier: 'com.coolinc.vigorscore',
   },
