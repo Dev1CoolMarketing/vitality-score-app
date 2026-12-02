@@ -82,6 +82,13 @@
         "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "839624779561-icrnbuqe5nunpued14ootuodrmk3clr5.apps.googleusercontent.com",
         "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "839624779561-sn59gog3qrrfjmgl8ccftvvvve8tljqr.apps.googleusercontent.com"
       }
+    },
+    "vigor-apk": {
+      "extends": "vigor-production",
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      }
     }
   },
   "submit": {
